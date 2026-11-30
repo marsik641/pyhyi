@@ -45,7 +45,8 @@ def subject_problem(subject: str, types: tuple[str, ...]) -> str | None:
     m = _SUBJECT.match(subject)
     if m is None:
         return "does not match `type(scope): description`"
-    if m["type"] not in types:
+    # Conventional Commits 1.0.0, item 15: types are case-insensitive.
+    if m["type"].casefold() not in {t.casefold() for t in types}:
         return f"has unknown type {m['type']!r}"
     if m["scope"] is not None and not m["scope"].strip():
         return "has an empty scope"

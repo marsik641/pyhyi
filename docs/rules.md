@@ -15,6 +15,7 @@ Reports commit subjects that do not follow
 [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): description`,
 optionally with `!` before the colon.
 
+- Types are matched case-insensitively, as the specification requires.
 - Merge commits and git's own `Revert "..."` subjects are skipped.
 - `fixup!`, `squash!` and `amend!` commits are reported once a remote-tracking
   branch contains them. Local ones are left for `git rebase --autosquash`, and

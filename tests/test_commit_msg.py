@@ -20,6 +20,14 @@ def test_autosquash_subjects_are_accepted(repo, monkeypatch):
         assert main(["commit-msg", str(path)]) == 0
 
 
+def test_type_case_is_ignored(repo, monkeypatch):
+    monkeypatch.chdir(repo.root)
+    path = repo.write(".git/COMMIT_EDITMSG", "Fix: x\n")
+    assert main(["commit-msg", str(path)]) == 0
+    path.write_text("Fixx: x\n")
+    assert main(["commit-msg", str(path)]) == 1
+
+
 def test_empty_subject_and_merge(repo, monkeypatch):
     monkeypatch.chdir(repo.root)
     path = repo.write(".git/COMMIT_EDITMSG", "# comments only\n")

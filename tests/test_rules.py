@@ -41,6 +41,9 @@ def found(result: engine.Result) -> list[tuple[str | None, int | None]]:
         "refactor(core)!: rename module",
         "docs: исправить опечатку",
         'Revert "feat: add thing"',
+        "Fix: x",
+        "FEAT(api): x",
+        "Refactor(core)!: x",
     ],
 )
 def test_subject_ok(subject: str) -> None:
@@ -54,7 +57,7 @@ def test_subject_ok(subject: str) -> None:
         ("Update README", "does not match"),
         ("feat:missing space", "does not match"),
         ("test, docs: two types", "does not match"),
-        ("Feat: capitalised type", "unknown type 'Feat'"),
+        ("Fixx: x", "unknown type 'Fixx'"),
         ("data: import prices", "unknown type 'data'"),
         ("feat(): empty scope", "empty scope"),
         ("feat:  ", "empty description"),
@@ -64,6 +67,11 @@ def test_subject_ok(subject: str) -> None:
 )
 def test_subject_problem(subject: str, problem: str) -> None:
     assert problem in (subject_problem(subject, DEFAULT_TYPES) or "")
+
+
+def test_subject_custom_type_case() -> None:
+    assert subject_problem("change: x", ("Change",)) is None
+    assert subject_problem("CHANGE: x", ("change",)) is None
 
 
 def test_commit_convention_on_history(repo: GitRepo) -> None:
@@ -103,6 +111,15 @@ def test_commit_convention_custom_types_and_since(
     repo.commit("data: import prices", {"a.txt": "2"})
     assert len(run_rule(repo, "commit-convention").findings) == 2
     assert run_rule(repo, "commit-convention", types=["data"], since="2021-01-01").findings == []
+
+
+def test_commit_convention_ignores_type_case(repo: GitRepo) -> None:
+    repo.commit("data: x", {"a.txt": "1"})
+    repo.commit("DATA(api)!: y", {"a.txt": "2"})
+    other = repo.commit("datum: z", {"a.txt": "3"})
+    (finding,) = run_rule(repo, "commit-convention", types=["Data"]).findings
+    assert finding.key == other and "unknown type 'datum'" in finding.message
+    assert finding.hint is not None and "one of: Data." in finding.hint
 
 
 def test_commit_convention_bad_since(repo: GitRepo) -> None:
