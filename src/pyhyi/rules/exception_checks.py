@@ -115,8 +115,9 @@ def exception_check(
 ) -> ExceptionCheck | None:
     """Inspect one with statement or direct callable assertion using caller-resolved names."""
     parts: list[ast.AST | str] = []
+    call: ast.Call
     if isinstance(stmt, ast.With):
-        candidates = []
+        candidates: list[tuple[ast.Call, str]] = []
         for item in stmt.items:
             expr = item.context_expr
             method = (
@@ -124,7 +125,7 @@ def exception_check(
                 if isinstance(expr, ast.Call)
                 else None
             )
-            if method:
+            if method and isinstance(expr, ast.Call):
                 candidates.append((expr, method))
                 parts.append("expectation")
                 if item.optional_vars is not None:
@@ -165,9 +166,10 @@ def exception_check(
             if method == "pytest.raises" and keyword.arg == "match":
                 if not isinstance(keyword.value, ast.Constant):
                     return None
-                pattern = keyword.value.value
-                if pattern is not None and not isinstance(pattern, str):
+                match = keyword.value.value
+                if match is not None and not isinstance(match, str):
                     return None
+                pattern = match
             elif method != "pytest.raises" and keyword.arg == "msg":
                 parts.append(keyword)
             else:

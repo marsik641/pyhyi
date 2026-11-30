@@ -6,7 +6,7 @@ import ast
 import posixpath
 import re
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import PurePosixPath
 
 from markdown_it import MarkdownIt
@@ -101,7 +101,7 @@ def referenced_paths(ctx: Context) -> set[str]:
                 if local and local != source:
                     used.add(local)
             continue
-        values: Iterator[str]
+        values: Iterable[str]
         if suffix == ".py":
             values = _python_names(text)
         elif suffix in JS_SUFFIXES:

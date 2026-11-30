@@ -94,7 +94,7 @@ def _bindings(
 
 
 def _imports(module: ast.Module, bindings: Counter[str]) -> Imports:
-    imports = {}
+    imports: Imports = {}
     for stmt in module.body:
         if isinstance(stmt, ast.Assign):
             expr = stmt.value
@@ -113,10 +113,10 @@ def _imports(module: ast.Module, bindings: Counter[str]) -> Imports:
             continue
         for alias in stmt.names:
             name = alias.asname or alias.name
-            target = (
+            imported = (
                 f"{stmt.module}.{alias.name}" if isinstance(stmt, ast.ImportFrom) else alias.name
             )
-            if bindings[name] == 1 and target in {
+            if bindings[name] == 1 and imported in {
                 "unittest",
                 "pytest",
                 "pytest.mark",
@@ -124,7 +124,7 @@ def _imports(module: ast.Module, bindings: Counter[str]) -> Imports:
                 "pytest.raises",
                 *_CASES,
             }:
-                imports[name] = (target, stmt.lineno)
+                imports[name] = (imported, stmt.lineno)
     return imports
 
 
@@ -191,7 +191,7 @@ class _Test:
 def _exception_contexts(
     func: Function, imports: Imports, hidden: set[str], methods: set[str]
 ) -> dict[ast.stmt, ExceptionCheck]:
-    contexts = {}
+    contexts: dict[ast.stmt, ExceptionCheck] = {}
     pytest_names = {key for key, (target, _) in imports.items() if target == "pytest"} - hidden
     raises_names = {
         key for key, (target, _) in imports.items() if target == "pytest.raises"
@@ -266,7 +266,7 @@ def _methods(
                 and args[0].arg == "self"
                 and "self" not in _bindings(func.body, count_mutations=False)
             )
-            allowed = methods if ordinary else set()
+            allowed = methods if ordinary and methods else set()
             try:
                 signature = tuple(ast.dump(n) for n in [func.args, *func.decorator_list])
             except RecursionError:

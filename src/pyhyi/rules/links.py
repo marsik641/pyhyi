@@ -87,7 +87,7 @@ def destinations(text: str) -> Iterator[Destination]:
     prefix = "pyhyi-probe-"
     while prefix in text:
         prefix += "x"
-    parts = []
+    parts: list[str] = []
     last = 0
     probes = {}
     for dest in candidates:

@@ -7,15 +7,17 @@ import math
 import operator
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import product
+from typing import Any, cast
 
 Value = int | float | str | bool | None
 Assignment = dict[str, Value]
 Predicate = Callable[[Assignment], bool]
 
-_COMPARISONS = {
+# Mixed-type ordering raises TypeError at runtime; `_passes` treats it as a failure.
+_COMPARISONS: dict[type[ast.cmpop], Callable[[Any, Any], bool]] = {
     ast.Eq: operator.eq,
     ast.NotEq: operator.ne,
     ast.Lt: operator.lt,
@@ -36,7 +38,7 @@ def _literal(node: ast.expr) -> Value:
     if isinstance(node, ast.Constant) and (
         node.value is None or type(node.value) in (bool, int, str)
     ):
-        return node.value
+        return cast(Value, node.value)
     if (
         isinstance(node, ast.UnaryOp)
         and isinstance(node.op, (ast.UAdd, ast.USub))
@@ -54,7 +56,7 @@ class _Domain:
     opaque: bool = False
     constructor: str = ""
 
-    def samples(self) -> list[Value]:
+    def samples(self) -> Sequence[Value]:
         # Every integer comparison is constant between consecutive cut points.
         # For equality/membership, one unseen string represents the rest.
         integers = {0, 1, -1}
@@ -158,8 +160,9 @@ class _Model:
         if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
             child = self.parse(expr.operand)
             return lambda env: not child(env)
-        if isinstance(expr, ast.Constant) and type(expr.value) is bool:
-            return lambda env: expr.value
+        if isinstance(expr, ast.Constant) and isinstance(expr.value, bool):
+            constant = expr.value
+            return lambda env: constant
         key = self.subject(expr)
         return lambda env: bool(env[key])
 

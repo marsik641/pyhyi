@@ -50,6 +50,7 @@ def _declaration(node: ast.stmt) -> tuple[str, str] | None:
             return None
         return node.name, f"{kind} {node.name}({parameters}){returns}"
 
+    value: ast.expr | None
     if isinstance(node, ast.Assign) and len(node.targets) == 1:
         target, value = node.targets[0], node.value
     elif isinstance(node, ast.AnnAssign):
