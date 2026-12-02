@@ -4,6 +4,34 @@ User-visible changes of each release. Versions follow the policy in
 [docs/releasing.md](docs/releasing.md). Notes for releases before 0.4.0 are on
 [GitHub Releases](https://github.com/marsik641/pyhyi/releases).
 
+## 0.4.1 - 2026-12-02
+
+### Fixed
+
+- Output is UTF-8 on every platform. On Windows, Python wrote piped output in
+  the ANSI code page, and the Git hooks run Python with `-I`, which ignores
+  `PYTHONUTF8`, so non-ASCII commit subjects and paths in hook messages came
+  out garbled. Set `PYTHONIOENCODING` to choose another encoding. Installed
+  hooks get the fix with the package, without reinstalling.
+- `commit-convention` matches commit types case-insensitively, as the
+  Conventional Commits specification requires. `Fix: x` and `FEAT(api): x` are
+  accepted by the check and by the commit message hook.
+- `broken-doc-link` resolves links inside VitePress, MkDocs and Docusaurus
+  sites the way the site serves them: links without `.md` or with `.html`,
+  folder index pages, absolute routes and static assets. The VitePress
+  `srcDir` and a root locale set up with `rewrites` are read from its config
+  files. Links outside a site, and links the site cannot serve, are reported as
+  before.
+
+### Upgrading
+
+Findings these fixes remove show up as stale baseline entries. Run
+`pyhyi baseline` to shrink the baseline. A `per-path-ignores` entry that turned
+`broken-doc-link` off for a site's source directory can be removed unless the
+site uses custom routes; docs/rules.md lists what is not read.
+
+**Full changelog**: https://github.com/marsik641/pyhyi/compare/v0.4.0...v0.4.1
+
 ## 0.4.0 - 2026-11-26
 
 ### Breaking changes
