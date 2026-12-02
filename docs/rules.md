@@ -47,10 +47,17 @@ names the new path when git history shows a rename or when only the letter
 case differs; `pyhyi fix` can apply it (see [integrations](integrations.md)).
 A link to a file that exists only locally is reported as untracked.
 
-Links are resolved as repository paths, the way GitHub renders Markdown. Static
-site generators such as MkDocs, VitePress and Docusaurus also accept links
-without `.md` and links to site routes such as `/guide/api`. pyhyi reports
-those as broken. For a site's source directory, turn the rule off there:
+Links are resolved as repository paths, the way GitHub renders Markdown. Inside
+a VitePress, MkDocs or Docusaurus site, found by its config file, a link that
+is not a repository path is also resolved the way the site serves it: without
+`.md`, with `.html`, to a folder with an index page, or as an absolute route
+such as `/guide/api` or a static asset. The VitePress `srcDir` and a root
+locale set up with `rewrites` are read from its config files. A link the site
+cannot serve is reported as before.
+
+Custom routes are not read: Docusaurus `routeBasePath` and locale prefixes,
+`slug` and `id` in front matter, and pages generated at build time. For such a
+site, turn the rule off for its source directory:
 
 ```toml
 [tool.pyhyi.per-path-ignores]

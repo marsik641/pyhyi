@@ -64,3 +64,18 @@ def test_multiple_historical_destinations_are_left_alone(repo):
     repo.commit("docs: move second")
     assert main(["fix", str(repo.root)]) == 0
     assert (repo.root / "README.md").read_text() == "[x](old.md)"
+
+
+def test_fix_leaves_site_links_alone(repo, capsys):
+    repo.commit(
+        "docs: site",
+        {
+            "site/.vitepress/config.ts": "export default {}\n",
+            "site/guide/Setup.md": "",
+            "site/guide/intro.md": "[a](/guide/Setup) [b](./Setup) [c](setup.md)\n",
+        },
+    )
+    assert main(["fix", str(repo.root)]) == 0
+    assert "site/guide/intro.md:1: setup.md -> Setup.md" in capsys.readouterr().out
+    text = (repo.root / "site/guide/intro.md").read_text()
+    assert text == "[a](/guide/Setup) [b](./Setup) [c](Setup.md)\n"

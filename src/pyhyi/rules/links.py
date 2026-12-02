@@ -7,6 +7,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
+from functools import cached_property
 from html.parser import HTMLParser
 from urllib.parse import unquote
 
@@ -18,6 +19,7 @@ from pyhyi import git
 from pyhyi.context import Context
 from pyhyi.findings import Finding
 from pyhyi.rules import Rule
+from pyhyi.rules.doc_sites import DocSite, find_sites, site_of
 
 MARKDOWN_SUFFIXES = (".md", ".markdown", ".mdx")
 
@@ -146,14 +148,32 @@ def _relative(path: str, source: str) -> str:
 class LinkIndex:
     def __init__(self, ctx: Context):
         self.ctx = ctx
+        self.files = set(git.list_files(ctx.root, tracked_only=True))
         self.tracked = {"."}
         self.folded: dict[str, set[str]] = defaultdict(set)
-        for file in git.list_files(ctx.root, tracked_only=True):
+        for file in self.files:
             path = file
             while path and path not in self.tracked:
                 self.tracked.add(path)
                 self.folded[path.casefold()].add(path)
                 path = posixpath.dirname(path)
+
+    @cached_property
+    def sites(self) -> tuple[DocSite, ...]:
+        return find_sites(self.files, self.ctx.read_text)
+
+    def served_by_site(self, target: str, resolved: str, source: str) -> bool:
+        """Whether the documentation site that renders `source` serves the link.
+
+        Only asked after the plain repository lookup of `resolved` failed, so a
+        site can remove findings but never add one.
+        """
+        site = site_of(self.sites, source)
+        if site is None:
+            return False
+        path = unquote(target.split("#", 1)[0].split("?", 1)[0])
+        absolute, folder = path.startswith("/"), path.endswith("/")
+        return site.serves(resolved, self.files, absolute=absolute, folder=folder)
 
     def replacement(self, resolved: str) -> str | None:
         candidates = self.folded.get(resolved.casefold(), set()).copy()
@@ -179,7 +199,11 @@ class BrokenDocLink(Rule):
                 continue
             for line, target in link_targets(text):
                 resolved = local_path(target, path)
-                if resolved is None or resolved in index.tracked:
+                if (
+                    resolved is None
+                    or resolved in index.tracked
+                    or index.served_by_site(target, resolved, path)
+                ):
                     continue
                 message = f"Link target {target!r} does not exist"
                 hint = None
