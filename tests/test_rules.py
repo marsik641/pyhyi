@@ -264,6 +264,18 @@ def test_root_clutter_rule(repo: GitRepo) -> None:
     assert found(allowed) == [("report.json", None)]
 
 
+def test_root_clutter_single_file_repo(repo: GitRepo) -> None:
+    repo.commit("chore: init", {"script.txt": ""})
+    assert run_rule(repo, "root-clutter").findings == []
+    repo.write("notes.txt", "untracked but not ignored")
+    assert found(run_rule(repo, "root-clutter")) == [("notes.txt", None)]
+
+
+def test_root_clutter_two_unknown_files(repo: GitRepo) -> None:
+    repo.commit("chore: init", {"a.txt": "", "b.txt": ""})
+    assert found(run_rule(repo, "root-clutter")) == [("a.txt", None), ("b.txt", None)]
+
+
 # --- broken-doc-link --------------------------------------------------------------
 
 
