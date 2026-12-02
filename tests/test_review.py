@@ -166,22 +166,23 @@ def test_ambiguous_inline_path_does_not_select_a_module(repo, capsys, monkeypatc
     assert inspect(repo, capsys, "orphan-file") == {"pkg/backup_grid.py"}
 
 
-def test_pytest_open_removes_review_candidate(repo, capsys, monkeypatch):
+def test_pytest_open_clears_dump_folder(repo, capsys):
     import subprocess
     import sys
 
-    monkeypatch.setenv("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z")
+    for n in range(5):
+        repo.commit("chore: export", {f"archive/report-{n}.csv": "col\n"})
+    # A literal directory or file name would be a reference, so the test globs.
     repo.commit(
         "test: dynamic consumer",
         {
-            "pyhyi.toml": 'select = ["orphan-file"]',
-            "lib/backup_tool.py": "x = 1",
+            "pyhyi.toml": 'select = ["dump-folder"]',
             "test_app.py": "from pathlib import Path\n"
             "def test_file():\n"
-            "    assert next(Path('lib').glob('*.py')).read_text()\n",
+            "    assert min(Path().rglob('report-*.csv')).read_text()\n",
         },
     )
-    assert inspect(repo, capsys, "orphan-file") == {"lib/backup_tool.py"}
+    assert inspect(repo, capsys, "dump-folder") == {"archive"}
     outcome = subprocess.run(
         [sys.executable, "-m", "pytest", "--pyhyi", "-q"],
         cwd=repo.root,
@@ -189,5 +190,5 @@ def test_pytest_open_removes_review_candidate(repo, capsys, monkeypatch):
         capture_output=True,
     )
     assert outcome.returncode == 0, outcome.stdout
-    assert "  lib/backup_tool.py" in outcome.stdout.splitlines()
-    assert "orphan-file:" not in outcome.stdout
+    assert "  archive/report-0.csv" in outcome.stdout.splitlines()
+    assert "dump-folder:" not in outcome.stdout
