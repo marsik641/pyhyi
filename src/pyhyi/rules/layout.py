@@ -6,7 +6,6 @@ from collections.abc import Iterator, Mapping
 from fnmatch import fnmatchcase
 from typing import Any, ClassVar
 
-from pyhyi import git
 from pyhyi.context import Context
 from pyhyi.findings import Finding
 from pyhyi.rules import Rule
@@ -270,12 +269,8 @@ class RootClutter(Rule):
 
     def check(self, ctx: Context) -> Iterator[Finding]:
         extra = tuple(self.options["allow"])
-        # A repository that tracks a single file: its root is its content.
-        # Untracked files next to it are still checked.
-        tracked = git.list_files(ctx.root, tracked_only=True)
-        sole = tracked[0] if len(tracked) == 1 else None
         for path in ctx.files:
-            if "/" in path or path == sole or is_known_root_file(path, extra):
+            if "/" in path or is_known_root_file(path, extra):
                 continue
             yield self.finding(
                 f"Unexpected file in the repository root: {path}",

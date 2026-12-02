@@ -38,8 +38,7 @@ manifests and lockfiles, build and tool configuration (`*.toml`, `*.yml`,
 `*.example` and `*.template`, and source files. Names such as SETUP or RELEASE
 are allowed only as text documents: `install.log` or `release.zip` is
 reported. A stray report, dump, log, screenshot or committed `.env` is
-reported. The only file of a repository that tracks a single file is not
-reported: there the root is the content.
+reported.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
