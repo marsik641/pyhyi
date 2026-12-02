@@ -42,6 +42,13 @@ DOC_STEMS = frozenset(
 )
 DOC_PREFIXES = ("license-", "licence-", "copying-")
 
+# Documents with common names (AGENT.md, SKILL.md, SETUP.md, RELEASE.md), allowed
+# only without an extension or with a text one: install.log is still clutter.
+TEXT_DOC_STEMS = frozenset(
+    {"agent", "skill", "install", "setup", "release", "releasing", "versioning"}
+)
+TEXT_DOC_SUFFIXES = frozenset({"", "md", "markdown", "rst", "txt", "adoc"})
+
 # Manifests, lockfiles, build and tool configuration, matched case-insensitively.
 KNOWN_FILES = (
     # VCS and editors
@@ -55,12 +62,25 @@ KNOWN_FILES = (
     ".pre-commit-hooks.yaml",
     ".markdownlint.json",
     ".markdownlint.jsonc",
+    ".markdown-link-check.json",
+    ".cspell.json",
+    ".devcontainer.json",
     "*.code-workspace",
+    # coding agents and AI tools
+    ".*rules",
+    ".mcp.json",
+    "*.mcp.json",
+    ".replit",
+    ".replit.md",
+    "llms.txt",
+    "llms-full.txt",
+    "llms-install.md",
     # generic config shapes
     "*.toml",
     "*.yml",
     "*.yaml",
     "*.lock",
+    "*-lock.json",
     "*.ini",
     "*.cfg",
     ".*rc",
@@ -145,7 +165,28 @@ KNOWN_FILES = (
     ".tool-versions",
     ".ruby-version",
     ".nvmrc",
-    # environment templates (a real .env must not be committed)
+    # platforms and tools
+    "pyrightconfig.json",
+    "railway.json",
+    "openapitools.json",
+    "server.json",
+    ".release-please-manifest.json",
+    "repomix-instruction.md",
+    ".htaccess",
+    # project documents: translated READMEs (README-ja.md, README_pt-BR.md),
+    # policies and the version file
+    "readme[-_][a-z][a-z].*",
+    "readme[-_][a-z][a-z][-_]*.*",
+    "*_policy.*",
+    "*-policy.*",
+    "version",
+    "version.txt",
+    # templates and samples (a real .env must not be committed)
+    "*.example",
+    "*.example.*",
+    "*.sample",
+    "*.template",
+    "*.dist",
     ".env.example",
     ".env.sample",
     ".env.template",
@@ -211,8 +252,10 @@ SOURCE_SUFFIXES = frozenset(
 
 def is_known_root_file(name: str, extra: tuple[str, ...] = ()) -> bool:
     lower = name.lower()
-    stem = lower.split(".", 1)[0]
+    stem, _, suffix = lower.partition(".")
     if stem in DOC_STEMS or lower.startswith(DOC_PREFIXES):
+        return True
+    if stem in TEXT_DOC_STEMS and suffix in TEXT_DOC_SUFFIXES:
         return True
     if "." in lower.lstrip(".") and lower.rsplit(".", 1)[1] in SOURCE_SUFFIXES:
         return True

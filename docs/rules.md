@@ -29,11 +29,16 @@ optionally with `!` before the colon.
 ### root-clutter
 
 Reports files in the repository root other than well-known project files and
-source code. Allowed are documentation and community files (README, LICENSE,
-CHANGELOG, CONTRIBUTING, AGENTS and similar), manifests and lockfiles, build
-and tool configuration (`*.toml`, `*.yml`, `.*rc`, `Dockerfile`, `Makefile`,
-...), environment templates such as `.env.example`, and source files. A stray
-report, dump, log, screenshot or committed `.env` is reported.
+source code. Allowed are documentation and community files (README and its
+translations such as `README-ja.md`, LICENSE, CHANGELOG, CONTRIBUTING, AGENTS,
+`AGENT.md`, `SKILL.md`, SETUP, RELEASE, VERSIONING, `*_POLICY.md` and similar),
+manifests and lockfiles, build and tool configuration (`*.toml`, `*.yml`,
+`.*rc`, `Dockerfile`, `Makefile`, ...), coding agent configuration
+(`.cursorrules`, `.mcp.json`, `llms.txt`), templates such as `.env.example`,
+`*.example` and `*.template`, and source files. Names such as SETUP or RELEASE
+are allowed only as text documents: `install.log` or `release.zip` is
+reported. A stray report, dump, log, screenshot or committed `.env` is
+reported.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
