@@ -153,6 +153,51 @@ These rules report advice: findings for a human to review. Advice is listed in
 the report but on its own leaves the exit status at 0. Enable a rule with
 `--select` or `select` in the configuration.
 
+### agent-report
+
+```sh
+pyhyi check --select agent-report
+```
+
+Reports a report that an agent left below the repository root, such as
+`docs/IMPLEMENTATION_SUMMARY.md` or `notes/FIXES_APPLIED.txt`: added in one
+commit, never changed and never linked.
+
+A file is a candidate when its suffix is `.md`, `.markdown` or `.txt` in any
+letter case and its name without the suffix consists of two or more parts of
+upper-case letters and digits joined by `_` or `-`, at least one of them a
+report word: `SUMMARY`, `REPORT`, `IMPLEMENTATION`, `PLAN`, `NOTES`,
+`ANALYSIS`, `FIX`, `FIXES`, `RESULTS`, `FINDINGS`, `PROGRESS`, `STATUS`,
+`HANDOFF`, `COMPLETE`, `COMPLETED`, `CHECKLIST`, `AUDIT`, `REVIEW`, `CHANGES`,
+`REFACTOR` or `REFACTORING`.
+
+A candidate is reported when Git history has exactly one commit for the path,
+the file has no local changes, and nothing references it. References come
+from Python imports and string literals, literal JS/TS paths, Markdown links,
+manifests, and Markdown code spans that name a single repository file. A bare
+file name in Markdown prose is not a reference.
+
+Not reported:
+
+- files in the repository root, which `root-clutter` checks;
+- lower-case names such as `import_report.md`: projects write such files on
+  purpose;
+- one-word names: `SUMMARY.md` is the table of contents of mdBook and GitBook,
+  and `TODO.md` is a working list;
+- files that Git history shows were moved to their path: someone kept them;
+- files in a folder named by the agent instructions in the repository:
+  `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`,
+  `.clinerules` in the root and `.github/copilot-instructions.md`, names in any
+  letter case. When their text names a folder above the file with a trailing
+  `/`, such as `reports/` or `./reports/`, the project keeps reports there on
+  purpose. The folder covers its subfolders. A longer path does not name it:
+  `myreports/` and `docs/reports/` do not name `reports/`. The root `docs/` and
+  `doc/` do not count: naming them says where the documentation lives, not
+  where reports go.
+
+The rule uses committed history and produces nothing in shallow clones. It has
+no options.
+
 ### dump-folder
 
 ```sh
