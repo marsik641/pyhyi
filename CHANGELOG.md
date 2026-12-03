@@ -4,6 +4,29 @@ User-visible changes of each release. Versions follow the policy in
 [docs/releasing.md](docs/releasing.md). Notes for releases before 0.4.0 are on
 [GitHub Releases](https://github.com/marsik641/pyhyi/releases).
 
+## 0.4.2 - 2026-12-03
+
+### Fixed
+
+- `root-clutter` allows more well-known root files: coding agent
+  configuration (`.cursorrules` and other `.*rules`, `.mcp.json` and
+  `*.mcp.json`, `.replit`, `llms.txt`), `AGENT.md`, `SKILL.md`, setup, release
+  and versioning notes, `*_POLICY.md`, README translations such as
+  `README-ja.md` or `README_pt-BR.md`, `VERSION`, templates (`*.example`,
+  `*.sample`, `*.template`, `*.dist`), `*-lock.json`, and tool and platform
+  configuration such as `pyrightconfig.json`, `railway.json` and `.htaccess`.
+  Names such as SETUP or RELEASE are allowed only as text documents, so
+  `install.log` or `release.zip` is still reported, and so are a committed
+  `.env` and hidden JSON files such as `.credentials.json`.
+
+### Upgrading
+
+Findings this fix removes show up as stale baseline entries. Run
+`pyhyi baseline` to shrink the baseline. `root-clutter` `allow` entries that
+the defaults now cover can be removed.
+
+**Full changelog**: https://github.com/marsik641/pyhyi/compare/v0.4.1...v0.4.2
+
 ## 0.4.1 - 2026-12-02
 
 ### Fixed
