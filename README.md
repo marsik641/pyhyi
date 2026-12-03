@@ -89,6 +89,10 @@ Options, matching details and known limits of every rule are in
 [docs/rules.md](https://github.com/marsik641/pyhyi/blob/main/docs/rules.md).
 On an existing repository, start with `pyhyi baseline` so that only new issues fail.
 
+pyhyi checks the repository, not the code in it.
+[docs/linters.md](https://github.com/marsik641/pyhyi/blob/main/docs/linters.md)
+lists linter rules to enable next to it.
+
 ## Integrations
 
 - **Git hooks.** `pyhyi install-hooks` adds `commit-msg` and `pre-push` hooks.
