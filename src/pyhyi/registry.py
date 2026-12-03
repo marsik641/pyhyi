@@ -6,6 +6,7 @@ from importlib.metadata import entry_points
 
 from pyhyi.errors import ConfigError
 from pyhyi.rules import Rule, validate_rule_class
+from pyhyi.rules.artifacts import TrackedArtifact
 from pyhyi.rules.commits import CommitConvention
 from pyhyi.rules.complexity_growth import ComplexityGrowth
 from pyhyi.rules.layout import RootClutter
@@ -25,6 +26,7 @@ BUILTIN_RULES: tuple[type[Rule], ...] = (
     ComplexityGrowth,
     RootClutter,
     StaleTodo,
+    TrackedArtifact,
     DumpFolder,
     StaleDoc,
     StalePath,
