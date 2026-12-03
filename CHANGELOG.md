@@ -4,6 +4,40 @@ User-visible changes of each release. Versions follow the policy in
 [docs/releasing.md](docs/releasing.md). Notes for releases before 0.4.0 are on
 [GitHub Releases](https://github.com/marsik641/pyhyi/releases).
 
+## 0.5.0 - 2026-12-03
+
+### Breaking changes
+
+- The `orphan-file` rule is removed. It guessed an abandoned module from words
+  such as `backup` or `scratch` in its name, and such modules are often
+  working scripts. A configuration that selects, ignores or configures it now
+  fails with an unknown rule error, and `bad-suppression` reports inline
+  suppressions that name it. Remove the rule from `select`, `ignore`,
+  `per-path-ignores`, `[rules.orphan-file]` and suppressions, or pin
+  `pyhyi==0.4.2` to keep it. For dead code, use the tools listed in
+  [docs/linters.md](https://github.com/marsik641/pyhyi/blob/main/docs/linters.md).
+
+### Added
+
+- `stale-path`, an opt-in review rule, reports a Markdown document that names
+  in inline code a path Git history shows was deleted after the line was
+  written. The finding names the deleting commit and, when Git saw the file
+  renamed, the path to mention instead. Mentions written in the deleting
+  commit or later, links, code blocks and historical documents such as
+  changelogs, specs, plans, reports and dated notes are skipped; the
+  `historical` option sets that list. Enable it with `--select stale-path`.
+- [docs/linters.md](https://github.com/marsik641/pyhyi/blob/main/docs/linters.md)
+  lists Ruff and ESLint rules, dead-code and copy-paste tools, and a
+  pre-commit setup to use next to pyhyi.
+
+### Upgrading
+
+Remove `orphan-file` from the configuration and suppressions as described
+above. Its baseline entries no longer match anything; run `pyhyi baseline` to
+drop them.
+
+**Full changelog**: https://github.com/marsik641/pyhyi/compare/v0.4.2...v0.5.0
+
 ## 0.4.2 - 2026-12-03
 
 ### Fixed
