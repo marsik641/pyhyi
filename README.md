@@ -60,12 +60,13 @@ junk is caught before it is committed.
 
 ## Rules
 
-Five rules run by default and fail the check:
+Six rules run by default and fail the check:
 
 | Rule | What it reports |
 | --- | --- |
 | `commit-convention` | Commit subjects that do not follow [Conventional Commits](https://www.conventionalcommits.org/). |
 | `root-clutter` | Files in the repository root that are neither well-known project files nor source code: stray reports, dumps, logs, screenshots, a committed `.env`. |
+| `tracked-artifact` | Caches, dependency installs and OS or editor junk below the root, committed or not ignored by git: `__pycache__`, `node_modules`, `.venv`, `.DS_Store`, `*.swp`. |
 | `broken-doc-link` | Relative Markdown links to paths git does not track, with a hint when the file was renamed or the letter case differs. |
 | `stale-todo` | TODO, FIXME, HACK and XXX comments older than 14 days according to `git blame`. |
 | `bad-suppression` | Inline suppressions without a reason or naming unknown rules. |

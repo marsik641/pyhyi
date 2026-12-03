@@ -6,7 +6,7 @@ Run `pyhyi rules` for the list of available rules. Options go under
 
 ## Default rules
 
-These five rules run unless the configuration or `--select` chooses others.
+These six rules run unless the configuration or `--select` chooses others.
 Their findings fail the check.
 
 ### commit-convention
@@ -43,6 +43,56 @@ reported.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `allow` | `[]` | Extra glob patterns of allowed root files |
+
+### tracked-artifact
+
+Reports tool caches, dependency installs and OS or editor junk below the
+repository root, both committed and untracked but not ignored by git. Files
+directly in the root are left to `root-clutter`.
+
+- Caches, reported anywhere: `__pycache__`, `.pytest_cache`, `.mypy_cache`,
+  `.ruff_cache`, `.hypothesis`, `.tox`, `.nox`, `.ipynb_checkpoints`, `htmlcov`,
+  `.parcel-cache`, `.turbo`.
+- OS, editor and coverage files, reported anywhere: `.DS_Store`, `Thumbs.db`,
+  `ehthumbs.db`, `desktop.ini`, `.coverage`, `.coverage.*`, `*.swp`, `*.swo`.
+- Dependency installs and build output: `node_modules`, `.venv`, `.eggs`,
+  `*.egg-info`, `.next`, `.nuxt`, `.svelte-kit`. Tools that resolve packages
+  keep hand-made samples of them in their tests, so these are skipped below a
+  directory named `test`, `tests`, `__tests__`, `spec`, `specs`, `e2e`,
+  `fixture`, `fixtures`, `__fixtures__`, `testdata`, `test-data`, `test_data`,
+  `example` or `examples`. A real install is told from a sample by a file its
+  installer writes: `node_modules` is reported only with `.package-lock.json`,
+  `.yarn-integrity`, `.modules.yaml`, `.yarn-state.yml`, `.pnpm/` or `.bin/`
+  directly inside, `*.egg-info` only with `SOURCES.txt`, `.venv` only with
+  `pyvenv.cfg`.
+
+Directory names are matched exactly, file names and test directory names in
+any letter case. A directory is reported once, at the topmost one, with the
+number of its files. The hint for a committed finding gives the
+`git rm -r --cached` command that removes it from git and keeps it on disk.
+
+Not reported, because projects keep them on purpose:
+
+- build output such as `dist/`, `build/`, `out/`, `target/` and `coverage/`,
+  which can be sources or a deliberately committed build;
+- logs, which can be test fixtures;
+- `.env` files: secret scanners such as gitleaks check them, and Vite commits
+  `.env.production` on purpose (a `.env` in the root is reported by
+  `root-clutter`);
+- shared editor settings in `.vscode/` and `.idea/`;
+- large files;
+- single `*.pyc` and `*.pyo` files: Python 3 writes bytecode only to
+  `__pycache__`, so a single bytecode file is a sample.
+
+The rule has no options. To keep an intended directory, skip it in
+`per-path-ignores` with a pattern that matches the reported directory itself:
+`vendor/node_modules` or `samples/**` does, `vendor/node_modules/**` does not.
+
+```toml
+[tool.pyhyi.per-path-ignores]
+"samples/**" = ["tracked-artifact"]
+"vendor/node_modules" = ["tracked-artifact"]
+```
 
 ### broken-doc-link
 
