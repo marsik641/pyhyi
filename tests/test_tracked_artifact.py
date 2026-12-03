@@ -256,7 +256,7 @@ def test_untracked_file_that_git_does_not_ignore(repo: GitRepo) -> None:
     repo.write("docs/.DS_Store")
     (finding,) = run(repo)
     assert (finding.path, finding.key) == ("docs/.DS_Store", "docs/.DS_Store")
-    assert finding.message == "`docs/.DS_Store` is OS, editor or bytecode junk not ignored by git."
+    assert finding.message == "`docs/.DS_Store` is OS, editor or coverage junk not ignored by git."
     assert finding.hint == "Add it to .gitignore."
     repo.write(".gitignore", ".DS_Store\n")
     assert run(repo) == []

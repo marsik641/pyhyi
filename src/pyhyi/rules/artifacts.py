@@ -161,7 +161,7 @@ class TrackedArtifact(Rule):
                 count = "1 file" if artifact.files == 1 else f"{artifact.files} files"
                 what = f"`{path}/` is a cache or dependency directory ({count})"
             else:
-                what = f"`{path}` is OS, editor or bytecode junk"
+                what = f"`{path}` is OS, editor or coverage junk"
             if not artifact.tracked:
                 message, hint = f"{what} not ignored by git.", "Add it to .gitignore."
             elif _git_path(artifact) in ignored:
