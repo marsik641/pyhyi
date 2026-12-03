@@ -125,8 +125,7 @@ class _SessionCheck:
             self.result.findings = [
                 f
                 for f in self.result.findings
-                if not (f.rule == "orphan-file" and f.path in self.opened)
-                and not (
+                if not (
                     f.rule == "dump-folder"
                     and f.path
                     and any(p.startswith(f.path + "/") for p in self.opened)

@@ -70,19 +70,18 @@ Five rules run by default and fail the check:
 | `stale-todo` | TODO, FIXME, HACK and XXX comments older than 14 days according to `git blame`. |
 | `bad-suppression` | Inline suppressions without a reason or naming unknown rules. |
 
-Five opt-in rules report advice for review. Advice alone leaves the exit
+Four opt-in rules report advice for review. Advice alone leaves the exit
 status at 0.
 
 | Rule | What it reports |
 | --- | --- |
 | `dump-folder` | A directory that keeps receiving numbered dump, export, report or snapshot files, each written once. |
-| `orphan-file` | An old module with a scratch, backup, obsolete or unused name and no detected local consumer. |
 | `stale-doc` | A Python declaration quoted in Markdown, such as `LIMIT = 20`, that has since changed in the linked source. |
 | `complexity-growth` | A Python function whose complexity grew in several separate commits. Needs Ruff. |
 | `test-weakening` | Test changes that accept more: `== 120` became `> 0`, `ValueError` became `Exception`, a check was removed or replaced by `assert True`, a skip was added. |
 
 ```sh
-pyhyi check --select dump-folder,orphan-file,stale-doc
+pyhyi check --select dump-folder,stale-doc
 pyhyi check --select test-weakening --base origin/main
 ```
 

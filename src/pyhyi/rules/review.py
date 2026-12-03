@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import time
 from collections import defaultdict
 from collections.abc import Iterator, Mapping
 from pathlib import PurePosixPath
@@ -19,7 +18,6 @@ from pyhyi.rules.links import MARKDOWN_SUFFIXES, link_targets, local_path
 
 _DAY = 86400
 _ARTIFACT = re.compile(r"(?:dump|export|report|snapshot)[-_].*\d", re.I)
-_SCRATCH = re.compile(r"(?:^|[_./-])(?:backup|obsolete|scratch|unused)(?:[_./-]|$)", re.I)
 _DISCOVERED = {
     "tests",
     "test",
@@ -134,37 +132,3 @@ class StaleDoc(ReviewRule):
                     key=target,
                     hint="Compare the linked code with the documented behavior.",
                 )
-
-
-class OrphanFile(ReviewRule):
-    id = "orphan-file"
-    summary = "Review old scratch or backup modules without a detected local consumer."
-    default_options: ClassVar = {"min-days": 30}
-
-    def check(self, ctx: Context) -> Iterator[Finding]:
-        cutoff = time.time() - self.options["min-days"] * _DAY
-        for path in ctx.files:
-            file = PurePosixPath(path)
-            if not path.endswith(SOURCE_SUFFIXES) or not _SCRATCH.search(path):
-                continue
-            if (
-                _DISCOVERED.intersection(file.parts)
-                or file.stem in {"__init__", "__main__", "conftest", "index", "main"}
-                or file.name.startswith("test_")
-            ):
-                continue
-            history = ctx.file_history.get(path)
-            if (
-                not history
-                or max(t for _, t in history) > cutoff
-                or path in ctx.changed
-                or path in ctx.referenced
-            ):
-                continue
-            yield self.finding(
-                "Review this module. Score 3/3: scratch or backup name, old revision, "
-                "no detected local reference.",
-                path=path,
-                key=path,
-                hint="Check dynamic imports, framework discovery and external callers.",
-            )

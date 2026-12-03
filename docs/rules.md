@@ -103,24 +103,28 @@ These rules report advice: findings for a human to review. Advice is listed in
 the report but on its own leaves the exit status at 0. Enable a rule with
 `--select` or `select` in the configuration.
 
-### dump-folder and orphan-file
+### dump-folder
 
 ```sh
-pyhyi check --select dump-folder,orphan-file
+pyhyi check --select dump-folder
 ```
 
-| Rule | Why a candidate appears | Options |
-| --- | --- | --- |
-| `dump-folder` | A directory accumulates numbered dump, export, report or snapshot files, each changed once, across several commits. | `min-files` (5), `min-commits` (3) |
-| `orphan-file` | An old Python or JS/TS module has a scratch, backup, obsolete or unused name and no detected local consumer. | `min-days` (30) |
+Reports a directory that accumulates numbered dump, export, report or snapshot
+files, each changed once, across several commits.
 
-A detected reference clears a candidate. References come from Python imports
-and string literals, literal JS/TS paths, Markdown links, manifests, and
-Markdown code spans that name a single repository file. Dynamic imports and
-external callers are not visible, so review a candidate before deleting it.
-With these rules enabled in configuration, `pytest --pyhyi` also clears
-candidates that the test run opened. Both rules use committed history and
-produce nothing in shallow clones.
+A detected reference to the directory or to a file in it clears the
+candidate. References come from Python imports and string literals, literal
+JS/TS paths, Markdown links, manifests, and Markdown code spans that name a
+single repository file. Dynamic access and external consumers are not
+visible, so review a candidate before deleting it. With the rule enabled in
+configuration, `pytest --pyhyi` also clears a directory in which the test run
+opened a file. The rule uses committed history and produces nothing in
+shallow clones.
+
+| Option | Default |
+| --- | --- |
+| `min-files` | 5 |
+| `min-commits` | 3 |
 
 ### stale-doc
 
