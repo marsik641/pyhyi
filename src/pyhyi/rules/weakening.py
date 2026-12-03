@@ -16,7 +16,6 @@ from pyhyi.context import MAX_TEXT_BYTES, Context
 from pyhyi.findings import Finding, Severity
 from pyhyi.rules import Rule
 from pyhyi.rules.exception_checks import ExceptionCheck, exception_check
-from pyhyi.rules.predicates import widening
 
 Function = ast.FunctionDef | ast.AsyncFunctionDef
 Imports = dict[str, tuple[str, int]]
@@ -552,40 +551,6 @@ def _predicate(stmt: ast.stmt, methods: set[str]) -> ast.expr | None:
     return None
 
 
-def _joint_guard(
-    statements: list[ast.stmt], index: int, methods: set[str]
-) -> tuple[ast.expr, tuple[int, ...]] | None:
-    """Combine consecutive checks on related values before comparing their strength."""
-
-    def names(expr: ast.expr) -> set[str]:
-        return {n.id for n in ast.walk(expr) if isinstance(n, ast.Name)}
-
-    current = _predicate(statements[index], methods)
-    assert current is not None
-    block = {index: current}
-    for direction in (-1, 1):
-        i = index + direction
-        while 0 <= i < len(statements):
-            pred = _predicate(statements[i], methods)
-            if pred is None:
-                break
-            block[i] = pred
-            if len(block) > 32:
-                return None
-            i += direction
-    related = {index}
-    used = names(current)
-    dependencies = {i: names(expr) for i, expr in block.items()}
-    while extra := {i for i, deps in dependencies.items() if i not in related and used & deps}:
-        related.update(extra)
-        for i in extra:
-            used.update(dependencies[i])
-    indices = tuple(sorted(related))
-    if len(indices) == 1:
-        return current, indices
-    return ast.BoolOp(ast.And(), [block[i] for i in indices]), indices
-
-
 def _changed_checks(
     before: list[ast.stmt],
     after: list[ast.stmt],
@@ -613,7 +578,6 @@ def _changed_checks(
             for a, b in pairs
         ):
             return
-        reported_groups = set()
         for a, b in pairs:
             if a in old.exceptions and b in new.exceptions:
                 change = new.exceptions[b].weaker_than(old.exceptions[a])
@@ -621,32 +585,9 @@ def _changed_checks(
                     yield trail, a, new.exceptions[b].lineno, change
                 # An assertion failure inside a raises context can make the outer test pass.
                 continue
-            first, second = _predicate(a, old.methods), _predicate(b, new.methods)
-            if first is not None and second is not None and not _placeholder(b):
-                if not assertions:
-                    continue
-                index = position[a]
-                group_old = _joint_guard(before, index, old.methods)
-                group_new = _joint_guard(after, index, new.methods)
-                if group_old is None or group_new is None:
-                    continue
-                guard_old, indices_old = group_old
-                guard_new, indices_new = group_new
-                if indices_old != indices_new or indices_old in reported_groups:
-                    continue
-                witness = widening(guard_old, guard_new)
-                if witness is not None:
-                    reported_groups.add(indices_old)
-                    yield (
-                        trail,
-                        a,
-                        b.lineno,
-                        (
-                            f"changed '{ast.unparse(guard_old)}' to '{ast.unparse(guard_new)}'; "
-                            f"the new check accepts {witness}, which the old check rejects."
-                        ),
-                    )
-            elif (
+            # A check whose condition changed in place is left to the reviewer.
+            first = _predicate(a, old.methods)
+            if (
                 assertions
                 and isinstance(b, ast.Pass)
                 and first is not None
@@ -693,7 +634,10 @@ def _changed_checks(
 
 class TestWeakening(Rule):
     id = "test-weakening"
-    summary = "Review weaker assertions, exception expectations, removed checks and pytest skips."
+    summary = (
+        "Review removed assertions, weaker exception expectations, "
+        "assert True placeholders and pytest skips."
+    )
     default_enabled = False
     default_options: ClassVar = {"base": ""}
     severity = Severity.ADVICE

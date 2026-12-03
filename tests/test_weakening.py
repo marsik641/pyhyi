@@ -567,3 +567,162 @@ def test_call_predicate_baseline_key_across_python_versions(repo, capsys):
     assert report["findings"] == []
     assert report["summary"]["baselined"] == 1
     assert report["summary"]["stale_baseline"] == 0
+
+
+def test_changed_condition_is_not_compared(repo, capsys):
+    original = dedent("""\
+        import unittest
+        def test_total(total):
+            assert total == 120
+        def test_status(status):
+            assert status in {200, 201}
+        def test_result(ready, valid):
+            assert ready and valid
+        class Checks(unittest.TestCase):
+            def test_code(self):
+                self.assertEqual(self.code, 200)
+        """)
+    repo.commit("test: exact checks", {"test_sample.py": original})
+    repo.write(
+        "test_sample.py",
+        original.replace("== 120", "> 0")
+        .replace("{200, 201}", "{200, 201, 404}")
+        .replace("ready and valid", "ready")
+        .replace("self.assertEqual(self.code, 200)", "self.assertIsNotNone(self.code)"),
+    )
+    assert check(repo, capsys, "--base", "HEAD")["findings"] == []
+
+
+def test_removed_checks_and_exception_expectations(repo, capsys):
+    original = dedent("""\
+        import pytest
+        import unittest
+
+        def test_deleted(value):
+            assert value > 0
+            assert value < 10
+
+        class Checks(unittest.TestCase):
+            def test_query(self):
+                with self.assertRaises(ValueError):
+                    operation()
+
+            def test_code(self):
+                self.assertEqual(self.code, 200)
+                self.assertTrue(self.ready)
+
+        def test_nested():
+            with resource():
+                with pytest.raises(ValueError, match='invalid'):
+                    operation()
+        """)
+    repo.commit("test: capture expectations", {"test_sample.py": original})
+    modified = (
+        original.replace("    assert value < 10\n", "")
+        .replace("self.assertRaises(ValueError)", "self.assertRaises(Exception)")
+        .replace("        self.assertEqual(self.code, 200)\n", "")
+        .replace(", match='invalid'", "")
+    )
+    repo.write("test_sample.py", modified)
+    found = check(repo, capsys, "--base", "HEAD")["findings"]
+    assert [(f["line"], f["message"]) for f in found] == [
+        (5, "test_deleted: removed the check 'value < 10' from this test."),
+        (
+            9,
+            "Checks.test_query: broadened the expected type from ValueError to Exception, "
+            "admitting an exception whose exact type is Exception",
+        ),
+        (13, "Checks.test_code: removed the check 'self.code == 200' from this test."),
+        (
+            17,
+            "test_nested: removed the message pattern 'invalid', "
+            "admitting a ValueError with message ''",
+        ),
+    ]
+    # The snapshot leaves the broad assertRaises(Exception) to Ruff B017.
+    assert check(repo, capsys)["findings"] == []
+
+
+def test_check_replaced_by_pass(repo, capsys):
+    source = dedent("""\
+        def test_value(value):
+            assert value > 0
+        def test_constant():
+            assert 1 == 1
+        def test_context(value):
+            with resource():
+                assert value
+        """)
+    repo.commit("test: checks", {"test_pass.py": source})
+    repo.write(
+        "test_pass.py",
+        source.replace("assert value > 0", "pass")
+        .replace("assert 1 == 1", "pass")
+        .replace("        assert value\n", "        pass\n"),
+    )
+    found = check(repo, capsys, "--base", "HEAD")["findings"]
+    assert [(f["line"], f["message"]) for f in found] == [
+        (2, "test_value: removed the check 'value > 0'.")
+    ]
+
+
+def test_context_changes_are_not_comparison_evidence(repo, capsys):
+    original = dedent("""\
+        import pytest
+        from pytest import raises as expect
+
+        @pytest.mark.parametrize("value", [120])
+        def test_parameters(value):
+            assert value > 0
+            assert value == 120
+
+        def test_setup():
+            value = old()
+            assert value == 120
+
+        def test_scenario(fn):
+            with expect(ValueError):
+                fn(1)
+
+        def test_local(pytest, Exception):
+            with pytest.raises(Exception):
+                run()
+        """)
+    repo.commit("test: capture setup", {"test_sample.py": original})
+    repo.write(
+        "test_sample.py",
+        original.replace("[120]", "[20]")
+        .replace("    assert value == 120\n", "", 1)
+        .replace("old()", "new()")
+        .replace("assert value == 120", "pass")
+        .replace("expect(ValueError)", "expect(Exception)")
+        .replace("fn(1)", "fn(2)"),
+    )
+    assert check(repo, capsys, "--base", "HEAD")["findings"] == []
+    assert check(repo, capsys)["findings"] == []
+
+
+def test_baseline_distinguishes_branches(repo, capsys):
+    source = dedent("""\
+        def test_branches(value, flag):
+            if flag:
+                assert value == 2
+            else:
+                assert value == 2
+        """)
+    repo.commit(
+        "test: capture branches",
+        {
+            "test_case.py": source,
+            "pyhyi.toml": 'select=["test-weakening"]\n[rules.test-weakening]\nbase="HEAD"\n',
+        },
+    )
+    repo.write("test_case.py", source.replace("assert value == 2", "pass", 1))
+    assert main(["baseline", str(repo.root)]) == 0
+    capsys.readouterr()
+    repo.write("test_case.py", source.replace("assert value == 2", "pass"))
+    report = check(repo, capsys)
+    assert [(f["line"], f["message"]) for f in report["findings"]] == [
+        (5, "test_branches: removed the check 'value == 2'.")
+    ]
+    assert report["summary"]["baselined"] == 1
