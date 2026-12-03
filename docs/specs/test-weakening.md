@@ -34,13 +34,10 @@ provide evidence of change. Match the same test signature and protected
 operation before reporting a broadened exception type or removed message
 constraint. Give an exception type or message that distinguishes the two.
 
-For assertions, compare supported predicates over the same observed values.
-Require the old accepted region to be nonempty, to lie within the new region,
-and to exclude at least one concrete example from the new region. Compare
-literal equality, integer bounds, membership and boolean combinations on a
-bounded number of symbols. Treat repeated calls conservatively. Reject
-incomparable changes and changed setup. Report a removed assertion as a
-removed statement at its surviving location without claiming a suite-wide loss.
+For assertions, do not compare two versions of a changed predicate: the diff
+shows the change to the reviewer. Reject changed setup. Report a removed
+assertion as a removed statement at its surviving location without claiming a
+suite-wide loss.
 
 ## Implementation order
 
@@ -64,8 +61,7 @@ removed statement at its surviving location without claiming a suite-wide loss.
 | Snapshot baseline contains an existing placeholder and a different check in the same function is subsequently replaced | The new comparison finding remains visible |
 | A comparison baseline is written on Python 3.10 and read on Python 3.14 for the same source | The finding matches the existing entry |
 | A comparison uses the value of a short-circuit expression, such as `(value or "fallback") == "ok"` | Replacing that assertion with `assert True` produces one finding |
-| Exact amount 120 changes to any positive amount, or an allowed set gains a status code | Report a concrete newly accepted value |
-| The expected amount changes from 120 to 100, a bound tightens, or reordered checks become jointly stricter | Zero widening findings |
+| An assertion's condition changes in place, such as `== 120` to `> 0` | No finding |
 | The protected operation stays the same and its expected exception changes from ValueError to Exception | Identify the widened type and a newly admitted exception |
 | An existing context accepts any Exception without checking its cause | No finding; Ruff B017 and PT011 cover it |
 | An existing skip decorator changes spelling, or the module rebinds the imported marker | Avoid reporting a newly added unconditional skip when the previous state or marker identity is ambiguous |

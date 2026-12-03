@@ -81,7 +81,7 @@ status at 0.
 | `stale-doc` | A Python declaration quoted in Markdown, such as `LIMIT = 20`, that has since changed in the linked source. |
 | `stale-path` | A path in Markdown inline code that Git history shows was deleted after the line was written. |
 | `complexity-growth` | A Python function whose complexity grew in several separate commits. Needs Ruff. |
-| `test-weakening` | Test changes that accept more: `== 120` became `> 0`, `ValueError` became `Exception`, a check was removed or replaced by `assert True`, a skip was added. |
+| `test-weakening` | Test changes that check less: a removed check, a broader exception expectation, a check replaced by `assert True`, a new skip. |
 
 ```sh
 pyhyi check --select dump-folder,stale-doc

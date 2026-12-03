@@ -346,33 +346,24 @@ ones, and reports unconditional `pytest.mark.skip` decorators and direct
 With a base, it compares each changed test file with its version at the merge
 base of the ref and `HEAD`, which on a clean PR checkout is the whole PR. Git
 pairs renamed files; both paths must pass `exclude`. Tests are paired by
-unique name, `Class.method` for methods. A finding needs a concrete value that
-the new assertion accepts and the old one rejected:
+unique name, `Class.method` for methods. The comparison reports:
 
-| Before | After | What the change admits |
-| --- | --- | --- |
-| `assert total == 120` | `assert total > 0` | An integer such as `1` |
-| `assert status in {200, 201}` | `assert status in {200, 201, 404}` | `404` |
-| `assert ready and valid` | `assert ready` | A ready result that fails validation |
-| `with pytest.raises(ValueError)` | `with pytest.raises(Exception)` | Exceptions of other types from the same operation |
-
-The value is searched for among integers, literals, membership and truth
-values combined with `and`, `or` and `not`. Changing `== 120` to `== 100`
-changes the contract in both directions and is not reported. Recognized
-`unittest` assertions such as `self.assertEqual` and `self.assertIsNotNone`
-take part in the same comparison.
-
-The comparison also reports:
-
-- a removed direct check;
-- a broader built-in exception type or a removed message pattern;
+- a removed direct check, deleted or replaced by `pass`: an `assert` statement
+  or a recognized `unittest` assertion such as `self.assertEqual`;
+- a broader built-in exception type, such as `pytest.raises(ValueError)` that
+  became `pytest.raises(Exception)`, or a removed message pattern, with an
+  exception that the new expectation admits and the old one rejected;
 - a newly added unconditional skip;
 - a single assertion replaced in place by `assert True` while the rest of the
   test stays the same. The old assertion must use a name, or be a direct
   `self.assertEqual(actual, expected)` in a `unittest` method.
 
+A check whose condition changed in place, such as `assert total == 120` that
+became `assert total > 0`, is not compared: the diff shows the change, and
+judging it is the reviewer's job.
+
 Only statements under unchanged control flow are compared, and unmatched or
-ambiguous edits produce no finding. The example is about the assertion alone:
+ambiguous edits produce no finding. A finding is about the test alone:
 fixtures, other tests and custom operators can change what it means.
 Snapshot and comparison findings have separate baseline keys, so a new lost
 check in a test with a baselined one is still reported.
