@@ -11,6 +11,7 @@ from pyhyi.rules.complexity_growth import ComplexityGrowth
 from pyhyi.rules.layout import RootClutter
 from pyhyi.rules.links import BrokenDocLink
 from pyhyi.rules.review import DumpFolder, StaleDoc
+from pyhyi.rules.stale_path import StalePath
 from pyhyi.rules.suppression import BadSuppression
 from pyhyi.rules.todos import StaleTodo
 from pyhyi.rules.weakening import TestWeakening
@@ -26,6 +27,7 @@ BUILTIN_RULES: tuple[type[Rule], ...] = (
     StaleTodo,
     DumpFolder,
     StaleDoc,
+    StalePath,
     TestWeakening,
 )
 

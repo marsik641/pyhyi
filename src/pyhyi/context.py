@@ -116,6 +116,11 @@ class Context:
         return git.file_history(self.root)
 
     @cached_property
+    def deleted_paths(self) -> dict[str, tuple[str, int]]:
+        """Path -> commit ID and committer time of its latest deletion."""
+        return git.deleted_paths(self.root)
+
+    @cached_property
     def referenced(self) -> set[str]:
         from pyhyi.references import referenced_paths
 

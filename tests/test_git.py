@@ -119,3 +119,52 @@ def test_log_max_count(repo: GitRepo) -> None:
     for i in range(3):
         repo.commit(f"chore: {i}")
     assert len(git.log(repo.root, max_count=2)) == 2
+
+
+def _at(monkeypatch: pytest.MonkeyPatch, day: int) -> int:
+    """Date the next commits; return the Unix time."""
+    stamp = f"2020-01-{day:02d}T00:00:00+0000"
+    monkeypatch.setenv("GIT_AUTHOR_DATE", stamp)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", stamp)
+    return int(datetime(2020, 1, day, tzinfo=timezone.utc).timestamp())
+
+
+def test_deleted_paths_keeps_the_latest_deletion(
+    repo: GitRepo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert git.deleted_paths(repo.root) == {}
+    _at(monkeypatch, 1)
+    repo.commit("chore: add", {"a.txt": "a", "b.txt": "b", "keep.txt": "k"})
+    _at(monkeypatch, 2)
+    (repo.root / "a.txt").unlink()
+    repo.commit("chore: drop a")
+    _at(monkeypatch, 3)
+    repo.commit("chore: restore a", {"a.txt": "a"})
+    latest = _at(monkeypatch, 4)
+    (repo.root / "a.txt").unlink()
+    gone_a_again = repo.commit("chore: drop a again")
+    repo.git("mv", "b.txt", "c.txt")
+    renamed = repo.commit("chore: rename b")
+    assert git.deleted_paths(repo.root) == {
+        "a.txt": (gone_a_again, latest),
+        "b.txt": (renamed, latest),
+    }
+
+
+def test_deleted_paths_needs_full_history(repo: GitRepo, tmp_path: Path) -> None:
+    repo.commit("chore: add", {"a.txt": "a"})
+    (repo.root / "a.txt").unlink()
+    repo.commit("chore: drop", {"b.txt": "b"})
+    assert set(git.deleted_paths(repo.root)) == {"a.txt"}
+    shallow = tmp_path / "shallow"
+    repo.git("clone", "--quiet", "--depth", "1", repo.root.as_uri(), str(shallow))
+    assert git.deleted_paths(shallow) == {}
+
+
+def test_ignored_paths(repo: GitRepo) -> None:
+    repo.write(".gitignore", "build/\n*.log\n")
+    assert git.ignored_paths(repo.root, []) == set()
+    assert git.ignored_paths(repo.root, ["keep.md"]) == set()
+    assert git.ignored_paths(
+        repo.root, ["build/a.txt", "build/", "build", "x/y.log", "keep.md"]
+    ) == {"build/a.txt", "build/", "x/y.log"}

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -14,14 +14,17 @@ from pyhyi.errors import ComparisonBaseError, GitError
 _BASE = ("git", "-c", "core.quotepath=false", "-c", "i18n.logOutputEncoding=utf-8")
 
 
-def run_git_bytes(args: list[str], cwd: Path, *, stdin: bytes | None = None) -> bytes:
+def run_git_bytes(
+    args: list[str], cwd: Path, *, stdin: bytes | None = None, ok: tuple[int, ...] = (0,)
+) -> bytes:
+    """Run git and return stdout; exit codes outside `ok` raise GitError."""
     try:
         proc = subprocess.run(
             [*_BASE, *args], cwd=cwd, input=stdin, capture_output=True, check=False
         )
     except FileNotFoundError as exc:
         raise GitError("git executable not found on PATH") from exc
-    if proc.returncode != 0:
+    if proc.returncode not in ok:
         detail = proc.stderr.decode("utf-8", "replace").strip()
         raise GitError(f"`git {' '.join(args)}` failed: {detail}")
     return proc.stdout
@@ -229,25 +232,67 @@ def blame_author_times(root: Path, path: str) -> dict[int, int]:
     return times
 
 
-def file_history(root: Path) -> dict[str, list[tuple[str, int]]]:
-    """Commit IDs and timestamps per path, with no guesses across renames or shallow boundaries."""
-    if (
-        not has_commits(root)
-        or run_git(["rev-parse", "--is-shallow-repository"], root).strip() == "true"
-    ):
-        return {}
-    raw = run_git(
-        ["log", "--format=%x00%H %ct", "--name-only", "-z", "--no-renames", "--no-merges"],
-        root,
+def _full_history(root: Path) -> bool:
+    """Whether HEAD has commits and the clone is not shallow."""
+    return (
+        has_commits(root)
+        and run_git(["rev-parse", "--is-shallow-repository"], root).strip() != "true"
     )
+
+
+def _changed_paths(root: Path, options: list[str]) -> Iterator[tuple[str, int, str]]:
+    """Commit ID, committer time and path for each path a `git log` lists, newest first."""
+    raw = run_git(["log", "--format=%x00%H %ct", "--name-only", "-z", *options], root)
     records = re.split(r"(?:^|\0)\0([a-f0-9]{40,64}) ([0-9]+)\0", raw)[1:]
-    history: dict[str, list[tuple[str, int]]] = {}
     for i in range(0, len(records), 3):
         sha, stamp, paths = records[i : i + 3]
         for path in paths.removeprefix("\n").split("\0"):
             if path:
-                history.setdefault(path, []).append((sha, int(stamp)))
+                yield sha, int(stamp), path
+
+
+def file_history(root: Path) -> dict[str, list[tuple[str, int]]]:
+    """Commit IDs and timestamps per path, with no guesses across renames or shallow boundaries."""
+    if not _full_history(root):
+        return {}
+    history: dict[str, list[tuple[str, int]]] = {}
+    for sha, stamp, path in _changed_paths(root, ["--no-renames", "--no-merges"]):
+        history.setdefault(path, []).append((sha, stamp))
     return history
+
+
+def deleted_paths(root: Path) -> dict[str, tuple[str, int]]:
+    """Commit ID and committer time of the latest deletion of each path deleted in history.
+
+    A rename deletes the old path. Merge commits are not inspected. Empty for
+    shallow clones and repositories without commits.
+    """
+    if not _full_history(root):
+        return {}
+    deleted: dict[str, tuple[str, int]] = {}
+    for sha, stamp, path in _changed_paths(root, ["--diff-filter=D", "--no-renames"]):
+        if path not in deleted or deleted[path][1] < stamp:
+            deleted[path] = (sha, stamp)
+    return deleted
+
+
+def ignored_paths(root: Path, paths: Iterable[str]) -> set[str]:
+    """The given paths that `.gitignore` rules exclude, whether they exist or not.
+
+    Pass directories with a trailing `/`: git cannot tell that a missing path
+    was a directory.
+    """
+    items = [p for p in paths if p]
+    if not items:
+        return set()
+    # Exit code 1 means that none of the paths is ignored.
+    out = run_git_bytes(
+        ["check-ignore", "--no-index", "--stdin", "-z"],
+        root,
+        stdin=b"".join(p.encode() + b"\0" for p in items),
+        ok=(0, 1),
+    )
+    return {p.decode("utf-8", "replace") for p in out.split(b"\0") if p}
 
 
 def renames(root: Path) -> dict[str, str]:
