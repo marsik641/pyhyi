@@ -150,6 +150,64 @@ whole files.
 | `min-days` | 30 |
 | `min-commits` | 3 |
 
+### stale-path
+
+```sh
+pyhyi check --select stale-path
+```
+
+Reports a Markdown document that names a deleted path in inline code. For
+example, `docs/release.md` tells the reader to run `scripts/publish.sh`, and a
+later commit deleted the script: the finding names that commit and, if Git saw
+the file renamed, the path to mention instead.
+
+A code span is a candidate when it has no spaces, wildcards, `$`, `~`, `<` or
+`>`, is not a URL and contains `/` or `.`. A line reference such as `:12` or
+`:10-14` and a trailing `/` are ignored. A path with `/` is looked up next to
+the document and from the repository root (only next to the document if it
+starts with `./` or `../`, only from the root if it starts with `/`). A bare
+name, such as `deploy.sh`, is looked up next to the document only.
+
+The mention is reported when nothing exists at the path now, exactly one
+lookup is a file deleted in history or a directory whose files all were, and
+`git blame` shows that the line was committed before the deletion. One finding
+covers each document and deleted path, on the first mention, with the number
+of mentions.
+
+Skipped:
+
+- mentions written in the deleting commit or later, which usually retell the
+  deletion, and uncommitted ones. Such a mention also clears the earlier
+  mentions of the same path in that document: its author already knew;
+- paths that `.gitignore` now matches: they were moved out of Git, not removed;
+- a document that Git history shows was renamed from the mentioned path;
+- links, which `broken-doc-link` checks, code blocks and plain text;
+- historical documents, listed in the `historical` option.
+
+`historical` holds path patterns with the syntax of `exclude`, matched
+regardless of case: a pattern without `/` matches a file or directory name at
+any depth, and a directory covers everything in it. Setting the option
+replaces the list; `historical = []` checks every document. The default:
+
+```toml
+[tool.pyhyi.rules.stale-path]
+historical = [
+    "CHANGELOG*", "CHANGES*", "HISTORY*", "NEWS*", "RELEASES*",
+    "specs", "spec", "backlog", "decisions", "adr", "archive",
+    "plans", "plan", "sessions", "old", "old-*", "old_*",
+    "*summary*", "*report*", "*_complete*", "*-complete*",
+    "*20??-??-??*", "*_20??????.*", "*-20??????.*",
+]
+```
+
+The rule uses committed history and produces nothing in shallow clones.
+Deletions made only in merge commits are not seen. A bare name that means a
+file in the repository root is reported only from documents in the root.
+
+| Option | Default |
+| --- | --- |
+| `historical` | the list above |
+
 ### complexity-growth
 
 ```sh
