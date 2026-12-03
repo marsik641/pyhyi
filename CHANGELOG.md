@@ -4,6 +4,44 @@ User-visible changes of each release. Versions follow the policy in
 [docs/releasing.md](docs/releasing.md). Notes for releases before 0.4.0 are on
 [GitHub Releases](https://github.com/marsik641/pyhyi/releases).
 
+## 0.6.0 - 2026-12-03
+
+### Added
+
+- `tracked-artifact`, a default rule, reports caches, dependency installs and
+  OS or editor junk below the repository root, committed or not ignored by
+  git. Tool caches such as `__pycache__`, `.pytest_cache` and `.ruff_cache`,
+  and files such as `.DS_Store`, `Thumbs.db`, `*.swp` and `.coverage`, are
+  reported anywhere below the root. Dependency installs and build output such
+  as `node_modules`, `.venv`, `*.egg-info` and `.next` are reported only when
+  a file their installer writes is inside, and not below test, fixture or
+  example folders, where tools keep samples of them. Each directory is
+  reported once, with a `git rm -r --cached` hint when it is committed.
+- `agent-report`, an opt-in review rule, reports a report that an agent left
+  below the root, such as `docs/IMPLEMENTATION_SUMMARY.md`: an upper-case name
+  with a report word, added in one commit, never changed and never linked.
+  Files moved to their path and folders that the agent instructions name, such
+  as `reports/` in `AGENTS.md`, are skipped.
+
+### Changed
+
+- `test-weakening` no longer compares two versions of a changed assertion,
+  such as `assert total == 120` that became `assert total > 0`: the diff shows
+  that change to the reviewer. Removed checks, a broader exception type, a
+  removed message pattern, a check replaced by `assert True` and a new skip
+  are reported as before.
+
+### Upgrading
+
+`tracked-artifact` runs by default, so a repository with committed caches or
+dependency installs fails the check. Remove them with the hinted
+`git rm -r --cached` command and add them to `.gitignore`, skip an intended
+directory with `per-path-ignores`, or run `pyhyi baseline` to record what is
+there now. Baseline entries for `test-weakening` comparison findings about a
+changed assertion no longer match anything; `pyhyi baseline` drops them.
+
+**Full changelog**: https://github.com/marsik641/pyhyi/compare/v0.5.0...v0.6.0
+
 ## 0.5.0 - 2026-12-03
 
 ### Breaking changes
