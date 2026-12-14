@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import time
 from collections.abc import Iterator, Mapping
 from typing import Any, ClassVar
 
@@ -39,7 +38,7 @@ class StaleTodo(Rule):
         if self._marker is None:
             return
         max_age = self.options["max-age-days"]
-        now = time.time()
+        now = ctx.now
         for path in ctx.files:
             source = ctx.read_text(path)
             if not source or not any(marker in source for marker in self.options["markers"]):

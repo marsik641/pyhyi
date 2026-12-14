@@ -35,7 +35,9 @@ def run_git(args: list[str], cwd: Path, *, stdin: bytes | None = None) -> str:
     return run_git_bytes(args, cwd, stdin=stdin).decode("utf-8", "replace")
 
 
-def comparison_base(root: Path, ref: str, *, rule: str = "test-weakening") -> str:
+def comparison_base(
+    root: Path, ref: str, *, rule: str = "test-weakening", head: str = "HEAD"
+) -> str:
     if not ref.strip() or "\0" in ref:
         raise ComparisonBaseError(f"{rule}: base must name a Git revision")
     try:
@@ -43,7 +45,7 @@ def comparison_base(root: Path, ref: str, *, rule: str = "test-weakening") -> st
     except GitError as exc:
         raise ComparisonBaseError(f"{rule}: cannot resolve base {ref!r} to a commit") from exc
     try:
-        bases = run_git(["merge-base", "--all", commit.strip(), "HEAD"], root).splitlines()
+        bases = run_git(["merge-base", "--all", commit.strip(), head], root).splitlines()
     except GitError as exc:
         raise ComparisonBaseError(
             f"{rule}: no merge base for {ref!r} and HEAD; check refs and fetch history"
@@ -114,9 +116,11 @@ def _parse_blob_changes(raw: bytes) -> Iterator[BlobChange]:
             continue
 
 
-def changed_blob_pairs(root: Path, base: str) -> Iterator[tuple[str, str, str]]:
+def changed_blob_pairs(
+    root: Path, base: str, target: str | None = None
+) -> Iterator[tuple[str, str, str]]:
     """Yield old path, current path and base blob ID for modified or renamed regular files."""
-    for change in blob_changes(root, base):
+    for change in blob_changes(root, base, target):
         if change.status in {"M", "R"} and change.old_blob and change.new_blob:
             yield change.old_path, change.new_path, change.old_blob
 
@@ -188,14 +192,14 @@ def _object_parents(root: Path, sha: str) -> tuple[str, ...]:
     return tuple(line[7:] for line in headers.splitlines() if line.startswith("parent "))
 
 
-def log(root: Path, *, max_count: int | None = None) -> list[Commit]:
+def log(root: Path, *, max_count: int | None = None, revision: str = "HEAD") -> list[Commit]:
     """Commits reachable from HEAD, newest first. Empty for a fresh repository."""
     if not has_commits(root):
         return []
     args = ["log", f"--format={_LOG_FORMAT}"]
     if max_count is not None:
         args.append(f"--max-count={max_count}")
-    out = run_git(args, cwd=root)
+    out = run_git([*args, revision, "--"], cwd=root)
     commits = []
     for record in out.split("\x1e"):
         record = record.lstrip("\n")
@@ -218,13 +222,14 @@ def log(root: Path, *, max_count: int | None = None) -> list[Commit]:
 _BLAME_HEADER = re.compile(r"^([0-9a-f]{40}) \d+ (\d+)(?: \d+)?$")
 
 
-def blame_author_times(root: Path, path: str) -> dict[int, int]:
+def blame_author_times(root: Path, path: str, revision: str | None = None) -> dict[int, int]:
     """Author time (Unix seconds) of every committed line of a file, by line number.
 
     Lines not committed yet are absent. Raises GitError for files git cannot
     blame, such as untracked ones.
     """
-    out = run_git(["blame", "--line-porcelain", "--", path], cwd=root)
+    revisions = [revision] if revision else []
+    out = run_git(["blame", "--line-porcelain", *revisions, "--", path], cwd=root)
     times: dict[int, int] = {}
     sha = ""
     line_no = 0
@@ -259,17 +264,17 @@ def _changed_paths(root: Path, options: list[str]) -> Iterator[tuple[str, int, s
                 yield sha, int(stamp), path
 
 
-def file_history(root: Path) -> dict[str, list[tuple[str, int]]]:
+def file_history(root: Path, revision: str = "HEAD") -> dict[str, list[tuple[str, int]]]:
     """Commit IDs and timestamps per path, with no guesses across renames or shallow boundaries."""
     if not _full_history(root):
         return {}
     history: dict[str, list[tuple[str, int]]] = {}
-    for sha, stamp, path in _changed_paths(root, ["--no-renames", "--no-merges"]):
+    for sha, stamp, path in _changed_paths(root, ["--no-renames", "--no-merges", revision, "--"]):
         history.setdefault(path, []).append((sha, stamp))
     return history
 
 
-def deleted_paths(root: Path) -> dict[str, tuple[str, int]]:
+def deleted_paths(root: Path, revision: str = "HEAD") -> dict[str, tuple[str, int]]:
     """Commit ID and committer time of the latest deletion of each path deleted in history.
 
     A rename deletes the old path. Merge commits are not inspected. Empty for
@@ -278,13 +283,15 @@ def deleted_paths(root: Path) -> dict[str, tuple[str, int]]:
     if not _full_history(root):
         return {}
     deleted: dict[str, tuple[str, int]] = {}
-    for sha, stamp, path in _changed_paths(root, ["--diff-filter=D", "--no-renames"]):
+    for sha, stamp, path in _changed_paths(
+        root, ["--diff-filter=D", "--no-renames", revision, "--"]
+    ):
         if path not in deleted or deleted[path][1] < stamp:
             deleted[path] = (sha, stamp)
     return deleted
 
 
-def ignored_paths(root: Path, paths: Iterable[str]) -> set[str]:
+def ignored_paths(root: Path, paths: Iterable[str], *, git_dir: str | None = None) -> set[str]:
     """The given paths that `.gitignore` rules exclude, whether they exist or not.
 
     Pass directories with a trailing `/`: git cannot tell that a missing path
@@ -294,8 +301,13 @@ def ignored_paths(root: Path, paths: Iterable[str]) -> set[str]:
     if not items:
         return set()
     # Exit code 1 means that none of the paths is ignored.
+    options = (
+        [f"--git-dir={git_dir}", f"--work-tree={root}", "-c", "core.excludesFile="]
+        if git_dir
+        else []
+    )
     out = run_git_bytes(
-        ["check-ignore", "--no-index", "--stdin", "-z"],
+        [*options, "check-ignore", "--no-index", "--stdin", "-z"],
         root,
         stdin=b"".join(p.encode() + b"\0" for p in items),
         ok=(0, 1),
@@ -303,7 +315,7 @@ def ignored_paths(root: Path, paths: Iterable[str]) -> set[str]:
     return {p.decode("utf-8", "replace") for p in out.split(b"\0") if p}
 
 
-def renames(root: Path) -> dict[str, str]:
+def renames(root: Path, revision: str = "HEAD") -> dict[str, str]:
     """Follow only chains whose paths each had a single lifetime.
 
     A plain deletion breaks a chain even if another document later occupies
@@ -311,7 +323,9 @@ def renames(root: Path) -> dict[str, str]:
     """
     if not _full_history(root):
         return {}
-    raw = run_git(["log", "--format=", "--name-status", "--diff-filter=ADR", "-M", "-z"], root)
+    raw = run_git(
+        ["log", "--format=", "--name-status", "--diff-filter=ADR", "-M", "-z", revision, "--"], root
+    )
     fields = iter(raw.split("\0"))
     created: set[str] = set()
     ambiguous: set[str] = set()

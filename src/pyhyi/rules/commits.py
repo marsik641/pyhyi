@@ -90,7 +90,7 @@ class CommitConvention(Rule):
                 if unpublished is None:
                     unpublished = set(
                         git.run_git(
-                            ["rev-list", "HEAD", "--not", "--remotes", "--"], ctx.root
+                            ["rev-list", ctx.revision, "--not", "--remotes", "--"], ctx.root
                         ).split()
                     )
                 if commit.sha in unpublished:

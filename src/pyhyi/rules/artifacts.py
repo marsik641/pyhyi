@@ -6,7 +6,6 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass
 
-from pyhyi import git
 from pyhyi.context import Context
 from pyhyi.findings import Finding
 from pyhyi.rules import Rule
@@ -152,9 +151,9 @@ class TrackedArtifact(Rule):
     summary = "Caches, bytecode and OS or editor junk must not be in the repository."
 
     def check(self, ctx: Context) -> Iterator[Finding]:
-        found = find_artifacts(ctx.files, set(git.list_files(ctx.root, tracked_only=True)))
+        found = find_artifacts(ctx.files, set(ctx.tracked))
         committed = [_git_path(a) for a in found if a.tracked]
-        ignored = git.ignored_paths(ctx.root, committed)
+        ignored = ctx.ignored_paths(committed)
         for artifact in found:
             path = artifact.path
             if artifact.is_dir:

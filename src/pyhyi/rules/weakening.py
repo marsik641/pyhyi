@@ -383,6 +383,8 @@ def _skip_arguments(call: ast.Call) -> bool:
 
 
 def _current_tests(ctx: Context, path: str) -> dict[str, _Test]:
+    if ctx.snapshot:
+        return _tests(ctx.read_text(path))
     try:
         if not (ctx.root / path).resolve().is_relative_to(ctx.root.resolve()):
             return {}
@@ -644,8 +646,10 @@ class TestWeakening(Rule):
 
     def check(self, ctx: Context) -> Iterator[Finding]:
         if "base" in ctx.config.rules.get(self.id, {}) or self.options["base"]:
-            base = git.comparison_base(ctx.root, self.options["base"])
-            for old_path, path, blob in git.changed_blob_pairs(ctx.root, base):
+            ref = self.options["base"]
+            base = ref if ctx.snapshot else git.comparison_base(ctx.root, ref)
+            target = ctx.revision if ctx.snapshot else None
+            for old_path, path, blob in git.changed_blob_pairs(ctx.root, base, target):
                 if not all(_test_path(p) and not ctx.is_excluded(p) for p in (old_path, path)):
                     continue
                 current = _current_tests(ctx, path)

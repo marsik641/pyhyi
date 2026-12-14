@@ -15,7 +15,6 @@ from markdown_it import MarkdownIt
 from markdown_it.helpers import parseLinkDestination
 from markdown_it.tree import SyntaxTreeNode
 
-from pyhyi import git
 from pyhyi.context import Context
 from pyhyi.findings import Finding
 from pyhyi.rules import Rule
@@ -148,7 +147,7 @@ def _relative(path: str, source: str) -> str:
 class LinkIndex:
     def __init__(self, ctx: Context):
         self.ctx = ctx
-        self.files = set(git.list_files(ctx.root, tracked_only=True))
+        self.files = set(ctx.tracked)
         self.tracked = {"."}
         self.folded: dict[str, set[str]] = defaultdict(set)
         for file in self.files:
@@ -211,7 +210,7 @@ class BrokenDocLink(Rule):
                         hint = f"Letter case differs: did you mean {relative!r}?"
                     else:
                         hint = f"git history shows it was renamed: link to {relative!r}."
-                elif (ctx.root / resolved).exists():
+                elif ctx.snapshot is None and (ctx.root / resolved).exists():
                     message = f"Link target {target!r} exists locally but is not tracked by git"
                     hint = (
                         "Everyone else gets a broken link: commit the file or stop linking to it."

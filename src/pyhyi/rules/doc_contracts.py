@@ -163,7 +163,7 @@ def documentation_drift(ctx: Context) -> Iterator[DocumentationDrift]:
         if not claims:
             continue
         revision = git.run_git(
-            ["--literal-pathspecs", "log", "-1", "--format=%H", "HEAD", "--", document],
+            ["--literal-pathspecs", "log", "-1", "--format=%H", ctx.revision, "--", document],
             ctx.root,
         ).strip()
         if not revision:
@@ -172,7 +172,7 @@ def documentation_drift(ctx: Context) -> Iterator[DocumentationDrift]:
             if len(quoted) != 1:
                 continue
             documented, line = next(iter(quoted.items()))
-            current = declarations("HEAD", target).get(name)
+            current = declarations(ctx.revision, target).get(name)
             if current is None or current == documented:
                 continue
             if declarations(revision, target).get(name) == documented:

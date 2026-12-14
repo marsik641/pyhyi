@@ -11,7 +11,6 @@ from typing import Any, ClassVar
 
 from markdown_it import MarkdownIt
 
-from pyhyi import git
 from pyhyi.context import Context
 from pyhyi.errors import ConfigError
 from pyhyi.findings import Finding
@@ -142,8 +141,7 @@ class StalePath(ReviewRule):
         mentions = list(self._mentions(ctx, gone))
         if not mentions:
             return
-        ignored = git.ignored_paths(
-            ctx.root,
+        ignored = ctx.ignored_paths(
             sorted({m.path + "/" if gone[m.path].directory else m.path for m in mentions}),
         )
         pairs: dict[tuple[str, str], list[Mention]] = defaultdict(list)

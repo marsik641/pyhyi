@@ -175,7 +175,7 @@ class ComplexityGrowth(Rule):
         ref = self.options["base"]
         base = None
         if ref or "base" in ctx.config.rules.get(self.id, {}):
-            base = git.comparison_base(ctx.root, ref, rule=self.id)
+            base = ref if ctx.snapshot else git.comparison_base(ctx.root, ref, rule=self.id)
         if not git.has_commits(ctx.root):
             return
         revisions = git.run_git(
@@ -183,7 +183,7 @@ class ComplexityGrowth(Rule):
                 "rev-list",
                 "--first-parent",
                 f"--max-count={self.options['max-commits'] + 1}",
-                "HEAD",
+                ctx.revision,
             ],
             ctx.root,
         ).splitlines()

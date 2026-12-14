@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Iterable
 from functools import cached_property
 from pathlib import Path, PurePosixPath
 
 from pyhyi import git
 from pyhyi.config import Config
 from pyhyi.paths import PathMatcher
+from pyhyi.snapshot import Snapshot
 from pyhyi.suppressions import Suppression, scan
 
 # Larger files are treated as non-text: rules almost never need them and
@@ -21,8 +24,14 @@ class Context:
         root: Path,
         config: Config,
         known_rules: frozenset[str] = frozenset(),
+        *,
+        snapshot: Snapshot | None = None,
+        now: float | None = None,
     ) -> None:
         self.root = root
+        self.snapshot = snapshot
+        self.revision = snapshot.revision if snapshot else "HEAD"
+        self.now = time.time() if now is None else now
         self.config = config
         self.known_rules = known_rules
         self.excluded = PathMatcher(config.exclude)
@@ -36,7 +45,18 @@ class Context:
     @cached_property
     def all_files(self) -> tuple[str, ...]:
         """Every file in the work tree that git knows about or would add."""
-        return tuple(git.list_files(self.root))
+        return self.snapshot.files if self.snapshot else tuple(git.list_files(self.root))
+
+    @cached_property
+    def tracked(self) -> tuple[str, ...]:
+        if self.snapshot:
+            return self.snapshot.files
+        return tuple(git.list_files(self.root, tracked_only=True))
+
+    def ignored_paths(self, paths: Iterable[str]) -> set[str]:
+        if self.snapshot:
+            return self.snapshot.ignored_paths(paths)
+        return git.ignored_paths(self.root, paths)
 
     def is_excluded(self, path: str) -> bool:
         """Configured excludes, plus pyhyi's own baseline file."""
@@ -82,13 +102,18 @@ class Context:
         return [] if text is None else text.splitlines()
 
     def _load_text(self, path: str) -> str | None:
-        full = self.root / path
-        try:
-            if full.stat().st_size > MAX_TEXT_BYTES:
+        if self.snapshot:
+            data = self.snapshot.read(path, MAX_TEXT_BYTES)
+            if data is None:
                 return None
-            data = full.read_bytes()
-        except OSError:
-            return None
+        else:
+            full = self.root / path
+            try:
+                if full.stat().st_size > MAX_TEXT_BYTES:
+                    return None
+                data = full.read_bytes()
+            except OSError:
+                return None
         if b"\0" in data[:8192]:
             return None
         try:
@@ -115,16 +140,16 @@ class Context:
     @cached_property
     def commits(self) -> tuple[git.Commit, ...]:
         """Commits reachable from HEAD, newest first."""
-        return tuple(git.log(self.root))
+        return tuple(git.log(self.root, revision=self.revision))
 
     @cached_property
     def file_history(self) -> dict[str, list[tuple[str, int]]]:
-        return git.file_history(self.root)
+        return git.file_history(self.root, self.revision)
 
     @cached_property
     def deleted_paths(self) -> dict[str, tuple[str, int]]:
         """Path -> commit ID and committer time of its latest deletion."""
-        return git.deleted_paths(self.root)
+        return git.deleted_paths(self.root, self.revision)
 
     @cached_property
     def referenced(self) -> set[str]:
@@ -134,20 +159,23 @@ class Context:
 
     @cached_property
     def changed(self) -> set[str]:
-        if not git.has_commits(self.root):
+        if self.snapshot or not git.has_commits(self.root):
             return set()
         return set(git.run_git(["diff", "--name-only", "-z", "HEAD", "--"], self.root).split("\0"))
 
     def blame_times(self, path: str) -> dict[int, int]:
         """Author time of each committed line; empty for untracked files."""
         if path not in self._blame:
-            try:
-                self._blame[path] = git.blame_author_times(self.root, path)
-            except git.GitError:
-                self._blame[path] = {}
+            if self.snapshot:
+                self._blame[path] = git.blame_author_times(self.root, path, self.revision)
+            else:
+                try:
+                    self._blame[path] = git.blame_author_times(self.root, path)
+                except git.GitError:
+                    self._blame[path] = {}
         return self._blame[path]
 
     @cached_property
     def renames(self) -> dict[str, str]:
         """Old path -> final path, for unambiguous rename chains."""
-        return git.renames(self.root)
+        return git.renames(self.root, self.revision)
