@@ -146,3 +146,34 @@ def test_output_is_utf8_unless_pythonioencoding_says_otherwise(
 def test_rules_lists_builtins(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["rules"]) == 0
     assert "bad-suppression" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("merge", [False, True])
+def test_shallow_boundary_uses_actual_parent_count(repo, tmp_path, merge):
+    repo.commit("chore: base")
+    if merge:
+        repo.git("checkout", "-q", "-b", "feature")
+        repo.commit("feat: side", {"side.py": ""})
+        repo.git("checkout", "-q", "main")
+        repo.git("merge", "-q", "--no-ff", "-m", "Merge feature into main", "feature")
+    else:
+        repo.commit("Merge feature into main")
+    shallow = tmp_path / "shallow"
+    repo.git("clone", "--quiet", "--depth", "1", repo.root.as_uri(), str(shallow))
+    for root in (repo.root, shallow):
+        assert main(["check", str(root), "--select", "commit-convention"]) == (0 if merge else 1)
+
+
+def test_cleanup_hint_never_accepts_new_issues(repo, capsys):
+    repo.commit("chore: start", {"old.log": "old\n"})
+    assert main(["baseline", str(repo.root)]) == 0
+    repo.git("mv", "old.log", "new.log")
+    capsys.readouterr()
+    for flags in ([], ["--select", "root-clutter"]):
+        assert main(["check", str(repo.root), *flags]) == 1
+        report = capsys.readouterr().out
+        assert "new.log" in report
+        assert "1 baseline entry no longer occurs" in report
+        assert "`pyhyi baseline`" not in report
+    assert main(["baseline", str(repo.root)]) == 0
+    assert main(["check", str(repo.root)]) == 0

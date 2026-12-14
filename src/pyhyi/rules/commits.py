@@ -56,6 +56,7 @@ def subject_problem(subject: str, types: tuple[str, ...]) -> str | None:
 
 
 class CommitConvention(Rule):
+    _history = "partial"
     id = "commit-convention"
     summary = "Commit subjects must follow Conventional Commits (merge commits are skipped)."
     default_options: ClassVar[Mapping[str, Any]] = {

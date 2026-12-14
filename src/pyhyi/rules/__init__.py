@@ -26,6 +26,9 @@ RULE_ID = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
 
 
 class Rule:
+    # History-dependent checks can either require complete history or use
+    # the visible part. Neither can prove absence across a shallow boundary.
+    _history: ClassVar[str] = "none"
     id: ClassVar[str]
     summary: ClassVar[str]
     default_options: ClassVar[Mapping[str, Any]] = {}

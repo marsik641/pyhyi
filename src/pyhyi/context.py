@@ -107,6 +107,12 @@ class Context:
     # --- history -----------------------------------------------------------
 
     @cached_property
+    def _history_limit(self) -> str | None:
+        if not git.has_commits(self.root):
+            return "no commits"
+        return "shallow clone" if git.is_shallow(self.root) else None
+
+    @cached_property
     def commits(self) -> tuple[git.Commit, ...]:
         """Commits reachable from HEAD, newest first."""
         return tuple(git.log(self.root))

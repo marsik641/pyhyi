@@ -181,6 +181,13 @@ def has_commits(root: Path) -> bool:
     return True
 
 
+def _object_parents(root: Path, sha: str) -> tuple[str, ...]:
+    # At a shallow boundary, %P is empty even for a merge. The stored commit
+    # still names the parents; only the objects they point to may be missing.
+    headers = run_git(["cat-file", "commit", sha], root).partition("\n\n")[0]
+    return tuple(line[7:] for line in headers.splitlines() if line.startswith("parent "))
+
+
 def log(root: Path, *, max_count: int | None = None) -> list[Commit]:
     """Commits reachable from HEAD, newest first. Empty for a fresh repository."""
     if not has_commits(root):
@@ -198,7 +205,7 @@ def log(root: Path, *, max_count: int | None = None) -> list[Commit]:
         commits.append(
             Commit(
                 sha=sha,
-                parents=tuple(parents.split()),
+                parents=tuple(parents.split()) if parents else _object_parents(root, sha),
                 author=author,
                 date=parse_date(date),
                 subject=subject,
@@ -232,12 +239,13 @@ def blame_author_times(root: Path, path: str) -> dict[int, int]:
     return times
 
 
+def is_shallow(root: Path) -> bool:
+    return run_git(["rev-parse", "--is-shallow-repository"], root).strip() == "true"
+
+
 def _full_history(root: Path) -> bool:
     """Whether HEAD has commits and the clone is not shallow."""
-    return (
-        has_commits(root)
-        and run_git(["rev-parse", "--is-shallow-repository"], root).strip() != "true"
-    )
+    return has_commits(root) and not is_shallow(root)
 
 
 def _changed_paths(root: Path, options: list[str]) -> Iterator[tuple[str, int, str]]:

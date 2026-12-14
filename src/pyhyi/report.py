@@ -46,7 +46,7 @@ def render_text(result: Result) -> str:
             if n == 1
             else f"{n} baseline entries no longer occur"
         )
-        lines.append(f"{entries}; run `pyhyi baseline` to shrink the baseline.")
+        lines.append(f"{entries}.")
     return "\n".join(lines) + "\n"
 
 

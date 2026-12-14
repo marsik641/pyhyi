@@ -188,3 +188,53 @@ def test_custom_baseline_path(repo: GitRepo) -> None:
     config = parse_config({"baseline": "ci/known.json"})
     baseline.dump(repo.root / "ci" / "known.json", run(repo, config, select=["word"]).findings)
     assert run(repo, config, select=["word"]).findings == []
+
+
+def test_crash_is_not_evidence_of_a_fix(repo):
+    repo.commit("chore: base")
+    baseline.dump(repo.root / Config().baseline, [Finding("crash", "previous")])
+    result = engine.run(repo.root, Config(), {"crash": CrashingRule})
+    assert result.errors
+    assert result.stale_baseline == 0
+    assert result.rules == ("crash",)
+
+
+@pytest.mark.parametrize("file_history", [False, True])
+def test_only_completed_rules_can_prove_stale_entries(repo, tmp_path, file_history):
+    from pyhyi.registry import load_rules
+
+    history = [
+        "agent-report",
+        "dump-folder",
+        "stale-path",
+        "stale-doc",
+        "commit-convention",
+        "stale-todo",
+        "complexity-growth",
+    ]
+    selected = [*history, "root-clutter"]
+    config = parse_config(
+        {
+            "select": selected,
+            "rules": {"stale-doc": {"file-history": file_history}},
+        }
+    )
+    registry = load_rules(plugins=False)
+    repo.commit("docs: report", {"docs/AUDIT_REPORT.md": "results\n"})
+    prior = engine.run(repo.root, config, registry)
+    assert [f.rule for f in prior.findings] == ["agent-report"]
+    baseline.dump(
+        repo.root / config.baseline,
+        [*prior.findings, *(Finding(rule, "gone") for rule in selected[1:])],
+    )
+    repo.commit("chore: record baseline")
+    full = engine.run(repo.root, config, registry)
+    assert len(full.baselined) == 1
+    assert full.stale_baseline == len(selected) - 1
+    shallow = tmp_path / "shallow"
+    repo.git("clone", "--quiet", "--depth", "1", repo.root.as_uri(), str(shallow))
+    result = engine.run(shallow, config, registry)
+    assert not result.errors
+    assert result.rules == tuple(sorted(selected))
+    assert not result.baselined
+    assert result.stale_baseline == 1  # root-clutter only

@@ -17,6 +17,7 @@ DAY = 86400
 
 
 class StaleTodo(Rule):
+    _history = "partial"
     id = "stale-todo"
     summary = (
         "Debt markers (TODO, FIXME, HACK, XXX) at the start of a comment must not be "

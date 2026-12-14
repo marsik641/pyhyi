@@ -152,6 +152,7 @@ def _series(
 
 
 class ComplexityGrowth(Rule):
+    _history = "partial"
     id = "complexity-growth"
     summary = "Review repeated increases in Python function complexity across Git revisions."
     default_enabled = False

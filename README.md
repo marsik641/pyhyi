@@ -165,8 +165,9 @@ On an existing repository the first run may report hundreds of issues.
 `pyhyi baseline` writes them to `.pyhyi-baseline.json`; `pyhyi check` then fails
 only on new ones. Entries are matched by rule, file and a line-independent key,
 so editing elsewhere in a file does not bring them back. When baselined issues
-get fixed, `check` says so; run `pyhyi baseline` again to shrink the file.
-Commit the baseline file.
+stop appearing, `check` counts the missing entries for fully checked rules.
+Running `pyhyi baseline` again replaces the file with all current findings,
+including new ones. Review them before accepting them. Commit the baseline file.
 
 ## Writing rules
 

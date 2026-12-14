@@ -145,7 +145,7 @@ def _claims(text: str, document: str) -> Iterator[tuple[str, str, str, int]]:
 def documentation_drift(ctx: Context) -> Iterator[DocumentationDrift]:
     if not git.has_commits(ctx.root):
         return
-    if git.run_git(["rev-parse", "--is-shallow-repository"], ctx.root).strip() == "true":
+    if git.is_shallow(ctx.root):
         return
 
     @cache

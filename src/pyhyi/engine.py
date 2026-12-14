@@ -40,6 +40,7 @@ class Result:
     stale_baseline: int = 0
     errors: list[RuleError] = field(default_factory=list)
     rules: tuple[str, ...] = ()
+    _completed: set[str] = field(default_factory=set)
 
     @property
     def blocking(self) -> bool:
@@ -117,7 +118,12 @@ def run(
     for cls in rules:
         rule = cls(resolve_options(cls, config))
         try:
+            limit = ctx._history_limit if rule._history != "none" else None
+            if limit and rule._history == "required":
+                continue
             produced = list(rule.check(ctx))
+            if not limit:
+                result._completed.add(cls.id)
         except ComparisonBaseError:
             raise
         except Exception:
@@ -139,7 +145,7 @@ def run(
         known = baseline.load(root / config.baseline)
         if known is not None:
             result.findings, result.baselined, result.stale_baseline = baseline.apply(
-                result.findings, known, result.rules
+                result.findings, known, result._completed
             )
     return result
 

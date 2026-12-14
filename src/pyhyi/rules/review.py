@@ -32,6 +32,7 @@ _DISCOVERED = {
 
 
 class ReviewRule(Rule):
+    _history = "required"
     default_enabled = False
     severity = Severity.ADVICE
 
