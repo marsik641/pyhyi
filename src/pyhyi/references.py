@@ -12,7 +12,7 @@ from pathlib import PurePosixPath
 from markdown_it import MarkdownIt
 
 from pyhyi.context import Context
-from pyhyi.rules.links import MARKDOWN_SUFFIXES, link_targets, local_path
+from pyhyi.rules.links import MARKDOWN_SUFFIXES, LinkIndex, link_targets, local_path
 
 JS_SUFFIXES = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
 SOURCE_SUFFIXES = (".py", *JS_SUFFIXES)
@@ -78,6 +78,7 @@ def referenced_paths(ctx: Context) -> set[str]:
                 names[".".join(tail)].add(path)
                 names["/".join(tail)].add(path)
     files = set(ctx.all_files)
+    index = LinkIndex(ctx)
     used: set[str] = set()
     for source in ctx.files:
         suffix = PurePosixPath(source).suffix.lower()
@@ -98,8 +99,12 @@ def referenced_paths(ctx: Context) -> set[str]:
             used.update(_documented_files(text, source, files))
             for _, target in link_targets(text):
                 local = local_path(target, source)
-                if local and local != source:
-                    used.add(local)
+                if local:
+                    if local != source:
+                        used.add(local)
+                    used.update(
+                        p for p in index.site_candidates(target, local, source) if p != source
+                    )
             continue
         values: Iterable[str]
         if suffix == ".py":

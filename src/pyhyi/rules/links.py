@@ -162,18 +162,15 @@ class LinkIndex:
     def sites(self) -> tuple[DocSite, ...]:
         return find_sites(self.files, self.ctx.read_text)
 
-    def served_by_site(self, target: str, resolved: str, source: str) -> bool:
-        """Whether the documentation site that renders `source` serves the link.
-
-        Only asked after the plain repository lookup of `resolved` failed, so a
-        site can remove findings but never add one.
-        """
+    def site_candidates(self, target: str, resolved: str, source: str) -> Iterator[str]:
+        """Resolve a local link in the context of its documentation site."""
         site = site_of(self.sites, source)
         if site is None:
-            return False
+            return
         path = unquote(target.split("#", 1)[0].split("?", 1)[0])
-        absolute, folder = path.startswith("/"), path.endswith("/")
-        return site.serves(resolved, self.files, absolute=absolute, folder=folder)
+        yield from site.candidates(
+            resolved, self.files, absolute=path.startswith("/"), folder=path.endswith("/")
+        )
 
     def replacement(self, resolved: str) -> str | None:
         candidates = self.folded.get(resolved.casefold(), set()).copy()
@@ -202,7 +199,7 @@ class BrokenDocLink(Rule):
                 if (
                     resolved is None
                     or resolved in index.tracked
-                    or index.served_by_site(target, resolved, path)
+                    or any(index.site_candidates(target, resolved, path))
                 ):
                     continue
                 message = f"Link target {target!r} does not exist"

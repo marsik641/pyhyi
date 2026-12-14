@@ -301,3 +301,36 @@ def test_site_never_adds_findings(repo: GitRepo) -> None:
         ("site/guide/intro.md", "/guide/Setup"),
         ("web/docs/next.md", "/docs/absent"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("config", "prefix"),
+    [
+        ("mkdocs.yml", "/"),
+        ("docs/.vitepress/config.ts", "/"),
+        ("docusaurus.config.js", "/docs/"),
+    ],
+)
+def test_site_routes_protect_reports(repo, config, prefix):
+    repo.commit(
+        "docs: site",
+        {
+            config: "",
+            "docs/index.md": links(
+                "AUDIT_REPORT", "FIX_NOTES.html", prefix + "STATUS_REPORT", "PLAN_SUMMARY.md"
+            ),
+            "docs/AUDIT_REPORT.md": "",
+            "docs/FIX_NOTES.md": "",
+            "docs/STATUS_REPORT.md": "",
+            "docs/PLAN_SUMMARY.md": "",
+            "docs/BUILD_REPORT.md": "[Self](BUILD_REPORT)\n",
+        },
+    )
+    result = engine.run(
+        repo.root,
+        parse_config({}),
+        load_rules(plugins=False),
+        select=["agent-report", "broken-doc-link"],
+    )
+    assert not result.errors
+    assert [(f.rule, f.path) for f in result.findings] == [("agent-report", "docs/BUILD_REPORT.md")]

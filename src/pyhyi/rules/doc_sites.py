@@ -59,8 +59,10 @@ class DocSite:
         roots = [root for root in self.pages if _inside(path, root)]
         return max(roots, key=_depth) if roots else None
 
-    def serves(self, path: str, files: Collection[str], *, absolute: bool, folder: bool) -> bool:
-        """Whether the site serves a link that is not a tracked repository path.
+    def candidates(
+        self, path: str, files: Collection[str], *, absolute: bool, folder: bool
+    ) -> Iterator[str]:
+        """Yield existing files that can serve the given route.
 
         `path` is the link resolved by `local_path`: repository-relative for a
         relative link, the route without its leading slash for an absolute one.
@@ -70,8 +72,11 @@ class DocSite:
         for base in bases:
             for candidate in self._page_files(_join(base, path), folder=folder):
                 if candidate in files and self.page_root(candidate) is not None:
-                    return True
-        return absolute and self.static is not None and _join(self.static, path) in files
+                    yield candidate
+        if absolute and self.static is not None:
+            static = _join(self.static, path)
+            if static in files:
+                yield static
 
     def _route_bases(self, route: str) -> tuple[str, ...]:
         if self.generator == "docusaurus":
