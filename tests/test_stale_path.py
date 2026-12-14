@@ -378,3 +378,17 @@ def test_shallow_clone_and_ignored_paths(repo: GitRepo, day, tmp_path: Path) -> 
     shallow = tmp_path / "shallow"
     repo.git("clone", "--quiet", "--depth", "1", repo.root.as_uri(), str(shallow))
     assert stale(shallow) == []
+
+
+def test_reused_path_does_not_suggest_an_older_document(repo, day):
+    day(1)
+    repo.commit("docs: guide", {"guide.md": "v1"})
+    day(2)
+    repo.git("mv", "guide.md", "old.md")
+    repo.commit("docs: archive")
+    day(3)
+    repo.commit("docs: replace", {"guide.md": "v2", "README.md": "See `guide.md`.\n"})
+    day(4)
+    delete(repo, "guide.md")
+    (finding,) = stale(repo.root)
+    assert "old.md" not in (finding.hint or "")

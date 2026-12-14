@@ -143,5 +143,5 @@ class Context:
 
     @cached_property
     def renames(self) -> dict[str, str]:
-        """Old path -> final path, for every rename in the history."""
+        """Old path -> final path, for unambiguous rename chains."""
         return git.renames(self.root)

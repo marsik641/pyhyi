@@ -1,3 +1,5 @@
+import pytest
+
 from pyhyi.cli import main
 
 
@@ -79,3 +81,39 @@ def test_fix_leaves_site_links_alone(repo, capsys):
     assert "site/guide/intro.md:1: setup.md -> Setup.md" in capsys.readouterr().out
     text = (repo.root / "site/guide/intro.md").read_text()
     assert text == "[a](/guide/Setup) [b](./Setup) [c](Setup.md)\n"
+
+
+@pytest.mark.parametrize("reused", ["source", "destination", "middle"])
+def test_fix_rejects_reused_paths(repo, capsys, reused):
+    link = "[Guide](guide.md)\n"
+    repo.commit("docs: guide", {"guide.md": "API v1\n", "README.md": link})
+    repo.git("mv", "guide.md", "old.md")
+    repo.commit("docs: move")
+    if reused == "source":
+        repo.commit("docs: publish v2", {"guide.md": "API v2\n", "README.md": "[v2](guide.md)\n"})
+        link = "[v2](guide.md)\n"
+        repo.git("rm", "guide.md")
+        repo.commit("docs: retire v2")
+    else:
+        repo.git("rm", "old.md")
+        repo.commit("docs: retire v1")
+        repo.commit("docs: unrelated notes", {"old.md": "Meeting minutes\n"})
+        if reused == "middle":
+            repo.git("mv", "old.md", "minutes.md")
+            repo.commit("docs: move minutes")
+
+    assert main(["check", str(repo.root), "--select", "broken-doc-link"]) == 1
+    assert "hint:" not in capsys.readouterr().out
+    for flags in (["--dry-run"], []):
+        assert main(["fix", str(repo.root), *flags]) == 0
+        assert "0 link edit(s)" in capsys.readouterr().out
+        assert (repo.root / "README.md").read_text() == link
+
+
+def test_fix_follows_a_unique_chain(repo):
+    repo.commit("docs: guide", {"a.md": "API\n", "README.md": "[Guide](a.md)\n"})
+    for old, new in (("a.md", "b.md"), ("b.md", "c.md")):
+        repo.git("mv", old, new)
+        repo.commit("docs: move")
+    assert main(["fix", str(repo.root)]) == 0
+    assert (repo.root / "README.md").read_text() == "[Guide](c.md)\n"

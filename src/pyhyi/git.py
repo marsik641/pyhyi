@@ -296,31 +296,42 @@ def ignored_paths(root: Path, paths: Iterable[str]) -> set[str]:
 
 
 def renames(root: Path) -> dict[str, str]:
-    """Map every path git saw renamed to the path it was finally renamed to."""
-    if not has_commits(root):
+    """Follow only chains whose paths each had a single lifetime.
+
+    A plain deletion breaks a chain even if another document later occupies
+    the destination. Counting births also rejects reuse in parallel branches.
+    """
+    if not _full_history(root):
         return {}
-    out = run_git(["log", "--format=", "--name-status", "--diff-filter=R", "-M", "-z"], cwd=root)
-    tokens = [t.strip("\n") for t in out.split("\0")]
-    pairs: list[tuple[str, str]] = []
-    i = 0
-    while i + 2 < len(tokens):
-        if tokens[i].startswith("R"):
-            pairs.append((tokens[i + 1], tokens[i + 2]))
-            i += 3
-        else:
-            i += 1
-    steps: dict[str, set[str]] = {}
-    for old, new in pairs:
-        steps.setdefault(old, set()).add(new)
+    raw = run_git(["log", "--format=", "--name-status", "--diff-filter=ADR", "-M", "-z"], root)
+    fields = iter(raw.split("\0"))
+    created: set[str] = set()
+    ambiguous: set[str] = set()
+    steps: dict[str, str] = {}
+    for status in fields:
+        if not status:
+            continue
+        path = next(fields)
+        if status == "D":
+            ambiguous.add(path)
+            continue
+        if status.startswith("R"):
+            target = next(fields)
+            if path in steps:
+                ambiguous.add(path)
+            steps[path] = target
+            path = target
+        if path in created:
+            ambiguous.add(path)
+        created.add(path)
+
     final: dict[str, str] = {}
     for old in steps:
         current = old
         seen: set[str] = set()
-        while current in steps:
-            if current in seen or len(steps[current]) != 1:
-                break
+        while current in steps and current not in ambiguous and current not in seen:
             seen.add(current)
-            current = next(iter(steps[current]))
-        else:
+            current = steps[current]
+        if current not in ambiguous and current not in seen:
             final[old] = current
     return final
