@@ -96,6 +96,32 @@ pyhyi checks the repository, not the code in it.
 [docs/linters.md](https://github.com/marsik641/pyhyi/blob/main/docs/linters.md)
 lists linter rules to enable next to it.
 
+### Comparing a pull request
+
+```sh
+pyhyi check --base origin/main --new-only --format json
+```
+
+Check out the PR head and fetch the base ref and its history first.
+`--new-only` checks two committed trees, the unique merge base and `HEAD`.
+Both use the merge base's pyhyi configuration, the same CLI overrides
+and a single clock for comment ages. Local edits, the index, untracked
+files and baseline entries play no part. The command prints a notice on
+stderr and includes both commit IDs in JSON under `summary.comparison`.
+It never updates the working tree or records a baseline.
+
+The comparison scans both trees in full. Deleting a script can break a
+link in an untouched README, while an old log file stays out of the report.
+Only increases in the count of each fingerprint appear. An extra duplicate
+is reported once. If a rewrite makes its location ambiguous, its line is
+null. A path change gives a finding a new identity, including on rename.
+
+`test-weakening` and `complexity-growth` already compare revisions. They
+run once against the merge base. Advice stays non-blocking. Fetch full
+history for rules listed as skipped or partial. Missing refs, an ambiguous
+or missing merge base, and unsupported third-party rules return exit code 2.
+Without `--new-only`, `--base` still affects only the two comparison rules.
+
 ## Integrations
 
 - **Git hooks.** `pyhyi install-hooks` adds `commit-msg` and `pre-push` hooks.
