@@ -4,6 +4,26 @@ User-visible changes of each release. Versions follow the policy in
 [docs/releasing.md](docs/releasing.md). Notes for releases before 0.4.0 are on
 [GitHub Releases](https://github.com/marsik641/pyhyi/releases).
 
+## 0.8.0 - 2026-12-14
+
+### Added
+
+- `pyhyi check --base REF --new-only` reports findings introduced between
+  the merge base and committed HEAD. Both trees use the merge base's
+  configuration. The comparison ignores local changes and baseline files.
+  It catches broken links in untouched documents when their targets disappear.
+- JSON includes the compared commits in `summary.comparison`. An increase in
+  identical findings is counted even when it cannot be attributed to a
+  specific line. In that case the line is null.
+
+### Scope
+
+All twelve built-in rules support this mode. It rejects third-party rules
+that could read the working tree. Test weakening and complexity growth run
+once against the merge base. Existing commands keep their comparison behavior.
+
+**Full changelog**: https://github.com/marsik641/pyhyi/compare/v0.7.0...v0.8.0
+
 ## 0.7.0 - 2026-12-14
 
 ### Added
