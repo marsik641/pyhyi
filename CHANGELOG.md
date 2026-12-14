@@ -4,6 +4,26 @@ User-visible changes of each release. Versions follow the policy in
 [docs/releasing.md](docs/releasing.md). Notes for releases before 0.4.0 are on
 [GitHub Releases](https://github.com/marsik641/pyhyi/releases).
 
+## 0.7.0 - 2026-12-14
+
+### Added
+
+- `pyhyi baseline --prune` removes resolved occurrences without accepting
+  new ones. It preserves entries outside the checked scope and replaces the
+  file atomically only after successful analysis.
+- JSON findings include a stable `fingerprint` for matching occurrences
+  across runs. `summary.skipped` and `summary.partial` explain gaps in
+  history coverage. Text reports also list these limitations.
+
+### Upgrading
+
+Generated baseline files need no migration. Hand-edited entries must use
+strings for rule IDs and keys, a path string or null, and positive integer
+counts. Correct malformed entries before running the check. JSON consumers
+should allow the new fields. Both format versions remain at 1.
+
+**Full changelog**: https://github.com/marsik641/pyhyi/compare/v0.6.1...v0.7.0
+
 ## 0.6.1 - 2026-12-14
 
 ### Fixed
