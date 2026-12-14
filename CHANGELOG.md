@@ -4,6 +4,21 @@ User-visible changes of each release. Versions follow the policy in
 [docs/releasing.md](docs/releasing.md). Notes for releases before 0.4.0 are on
 [GitHub Releases](https://github.com/marsik641/pyhyi/releases).
 
+## 0.6.1 - 2026-12-14
+
+### Fixed
+
+- Markdown rename hints and `fix` no longer redirect links through reused
+  source, intermediate or destination paths. Incomplete history cannot
+  establish a safe rename chain.
+- A stale baseline count no longer suggests overwriting the baseline and
+  accepting new issues. Only completed checks can mark entries as stale.
+- `commit-convention` recognizes merges at a shallow clone boundary.
+- Links served by MkDocs, VitePress and Docusaurus now count as references
+  when checking for unlinked reports.
+
+**Full changelog**: https://github.com/marsik641/pyhyi/compare/v0.6.0...v0.6.1
+
 ## 0.6.0 - 2026-12-03
 
 ### Added
