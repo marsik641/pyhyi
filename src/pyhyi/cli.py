@@ -56,7 +56,12 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument(
         "--base",
         metavar="REF",
-        help="compare test weakening and complexity growth against a Git ref",
+        help="base ref for test weakening, complexity growth or --new-only",
+    )
+    check.add_argument(
+        "--new-only",
+        action="store_true",
+        help="report new findings between the merge base of --base REF and committed HEAD",
     )
 
     base = sub.add_parser(
@@ -81,13 +86,17 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _open_repo(path_arg: str) -> tuple[Path, Config]:
+def _root(path_arg: str) -> Path:
     start = Path(path_arg).resolve()
     if start.is_file():
         start = start.parent
     if not start.is_dir():
         raise PyhyiError(f"path does not exist: {path_arg}")
-    root = git.find_root(start)
+    return git.find_root(start)
+
+
+def _open_repo(path_arg: str) -> tuple[Path, Config]:
+    root = _root(path_arg)
     return root, load_config(root)
 
 
@@ -96,14 +105,27 @@ def _print_errors(result: engine.Result) -> None:
         print(f"pyhyi: rule {error.rule} crashed:\n{error.traceback}", file=sys.stderr)
 
 
-def cmd_check(args: argparse.Namespace) -> int:
+def _check(args: argparse.Namespace) -> engine.Result:
+    from pyhyi.comparison import COMPARISONS, new_only
+
+    if args.new_only:
+        if args.base is None:
+            raise PyhyiError("--new-only requires --base REF")
+        result = new_only(
+            _root(args.path), args.base, load_rules(), select=args.select, ignore=args.ignore
+        )
+        print(
+            "pyhyi: comparing commits only. Staged, unstaged and untracked changes are excluded.",
+            file=sys.stderr,
+        )
+        return result
     root, config = _open_repo(args.path)
     if args.base is not None:
         options = dict(config.rules)
-        for rule in ("test-weakening", "complexity-growth"):
+        for rule in COMPARISONS:
             options[rule] = {**options.get(rule, {}), "base": args.base}
         config = replace(config, rules=options)
-    result = engine.run(
+    return engine.run(
         root,
         config,
         load_rules(),
@@ -111,6 +133,10 @@ def cmd_check(args: argparse.Namespace) -> int:
         ignore=args.ignore,
         use_baseline=not args.no_baseline,
     )
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    result = _check(args)
     render = report.render_json if args.format == "json" else report.render_text
     sys.stdout.write(render(result))
     _print_errors(result)

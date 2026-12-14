@@ -22,6 +22,7 @@ from pyhyi.errors import ComparisonBaseError, ConfigError
 from pyhyi.findings import Finding, Severity
 from pyhyi.paths import PathMatcher
 from pyhyi.rules import Rule, resolve_options
+from pyhyi.snapshot import Snapshot
 
 Registry = Mapping[str, type[Rule]]
 
@@ -50,6 +51,7 @@ class Result:
     rules: tuple[str, ...] = ()
     skipped: dict[str, str] = field(default_factory=dict)
     partial: dict[str, str] = field(default_factory=dict)
+    comparison: dict[str, str] | None = None
 
     @property
     def completed(self) -> set[str]:
@@ -72,6 +74,7 @@ class Result:
                 "rules": list(self.rules),
                 "skipped": self.skipped,
                 "partial": self.partial,
+                **({"comparison": self.comparison} if self.comparison else {}),
             },
             "errors": [{"rule": e.rule, "traceback": e.traceback} for e in self.errors],
         }
@@ -135,10 +138,12 @@ def run(
     select: Collection[str] | None = None,
     ignore: Collection[str] = (),
     use_baseline: bool = True,
+    snapshot: Snapshot | None = None,
+    now: float | None = None,
 ) -> Result:
     validate_config(config, registry)
     rules = select_rules(registry, config, select=select, ignore=ignore)
-    ctx = Context(root, config, known_rules=frozenset(registry))
+    ctx = Context(root, config, known_rules=frozenset(registry), snapshot=snapshot, now=now)
     ignored = path_filter(ctx)
     result = Result(rules=tuple(cls.id for cls in rules))
 
@@ -170,7 +175,7 @@ def run(
             result.findings.append(finding)
 
     result.findings.sort(key=Finding.sort_key)
-    if use_baseline:
+    if use_baseline and snapshot is None:
         known = baseline.load(root / config.baseline)
         if known is not None:
             result.findings, result.baselined, result.stale_baseline = baseline.apply(
