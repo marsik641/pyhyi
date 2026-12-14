@@ -169,6 +169,30 @@ stop appearing, `check` counts the missing entries for fully checked rules.
 Running `pyhyi baseline` again replaces the file with all current findings,
 including new ones. Review them before accepting them. Commit the baseline file.
 
+### Removing resolved entries
+
+Run `pyhyi baseline --prune` to remove resolved entries without accepting
+new findings. For each key it keeps the smaller of the recorded and current
+counts. Disabled, skipped and partially checked rules keep their entries, as do
+excluded paths and per-path ignores.
+A missing baseline or a failed check returns exit code 2 and leaves the
+file untouched. Review the diff before committing it.
+
+### Reading JSON
+
+`pyhyi check --format json` reports the selected rule IDs in `summary.rules`.
+`summary.skipped` and `summary.partial` map rule IDs to reasons such as
+`shallow clone`. A partial check can still report findings. Fetch the full
+history for a complete check. Rule failures remain in `errors`.
+
+Each finding includes a `fingerprint` shared by occurrences of the same
+baseline key. Compare counts per fingerprint, since identical findings can
+appear more than once. The ID is `sha256:` followed by the lowercase hex
+digest of the ASCII JSON array `[rule, path, key]` with no extra whitespace
+(Python `json.dumps` with `ensure_ascii=True` and `separators=(",", ":")`).
+The path can be null. The key defaults to the message. Moving a line alone
+keeps the ID. The report and baseline formats both remain at version 1.
+
 ## Writing rules
 
 A rule is a class with a kebab-case `id`, a one-line `summary` and a `check`
