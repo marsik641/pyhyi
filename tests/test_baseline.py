@@ -5,8 +5,10 @@ from pathlib import Path
 import pytest
 
 from pyhyi import baseline
+from pyhyi.cli import main
 from pyhyi.errors import PyhyiError
 from pyhyi.findings import Finding
+from pyhyi.rules import Rule
 
 
 def f(rule: str = "r", path: str | None = "a.txt", message: str = "m", **kw) -> Finding:
@@ -66,3 +68,102 @@ def test_apply_counts_and_stale() -> None:
     assert [x.path for x in new] == ["a.txt", "new.txt"]
     # gone.txt was fixed; "skipped" did not run, so it is not reported as stale
     assert stale == 1
+
+
+def test_prune_keeps_unchecked_rules_and_limits_counts(tmp_path):
+    path = tmp_path / "known.json"
+    fixed, fewer, more = f(message="fixed"), f(message="fewer"), f(message="more")
+    missing, disabled = f(rule="missing"), f(rule="disabled")
+    baseline.dump(path, [fixed, *[fewer] * 3, more, more, missing, disabled])
+    now = [fewer, fewer, *[more] * 3, f(message="new")]
+    assert baseline.prune(path, now, {"r"}) == 2
+    assert baseline.load(path) == Counter(
+        map(baseline.fingerprint, [fewer, fewer, more, more, missing, disabled])
+    )
+    before = path.read_bytes()
+    assert baseline.prune(path, now, {"r"}) == 0
+    assert path.read_bytes() == before
+
+
+def test_prune_write_failure_preserves_baseline(tmp_path, monkeypatch):
+    path = tmp_path / "known.json"
+    baseline.dump(path, [f()])
+    before = path.read_bytes()
+
+    def fail(source, target):
+        raise OSError("cannot replace")
+
+    monkeypatch.setattr(baseline.os, "replace", fail)
+    with pytest.raises(OSError, match="cannot replace"):
+        baseline.prune(path, [], {"r"})
+    assert path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_prune_never_accepts_new_issues(repo, capsys):
+    repo.commit("chore: start", {"old.log": "old\n", "pyhyi.toml": 'baseline = "ci/known.json"\n'})
+    path = repo.root / "ci/known.json"
+    args = ["baseline", str(repo.root)]
+    assert main([*args, "--prune"]) == 2
+    assert not path.exists()
+    assert main(args) == 0
+    repo.git("mv", "old.log", "new.log")
+    assert main([*args, "--prune"]) == 0
+    assert json.loads(path.read_bytes())["findings"] == []
+    capsys.readouterr()
+    assert main(["check", str(repo.root)]) == 1
+    assert "new.log" in capsys.readouterr().out
+
+
+def test_prune_preserves_skipped_and_disabled_entries(repo, tmp_path):
+    repo.commit(
+        "docs: report",
+        {
+            "pyhyi.toml": 'select = ["agent-report", "root-clutter", "broken-doc-link"]\n',
+            "docs/AUDIT_REPORT.md": "# Audit\n",
+            "README.md": "[missing](missing)\n",
+            "old.log": "",
+        },
+    )
+    assert main(["baseline", str(repo.root)]) == 0
+    repo.git("rm", "old.log")
+    repo.commit(
+        "chore: disable links", {"pyhyi.toml": 'select = ["agent-report", "root-clutter"]\n'}
+    )
+    shallow = tmp_path / "shallow"
+    repo.git("clone", "--quiet", "--depth", "1", repo.root.as_uri(), str(shallow))
+    assert main(["baseline", str(shallow), "--prune"]) == 0
+    entries = json.loads((shallow / ".pyhyi-baseline.json").read_bytes())["findings"]
+    assert [entry["rule"] for entry in entries] == ["agent-report", "broken-doc-link"]
+
+
+def test_prune_refuses_analysis_errors(repo, monkeypatch):
+    class Crash(Rule):
+        id = "crash"
+
+        def check(self, ctx):
+            raise RuntimeError("failed")
+
+    repo.commit("chore: initial", {"old.log": ""})
+    assert main(["baseline", str(repo.root)]) == 0
+    path = repo.root / ".pyhyi-baseline.json"
+    before = path.read_bytes()
+    repo.git("rm", "old.log")
+    monkeypatch.setattr("pyhyi.cli.load_rules", lambda: {Crash.id: Crash})
+    assert main(["baseline", str(repo.root), "--prune"]) == 2
+    assert path.read_bytes() == before
+
+
+def test_prune_keeps_entries_outside_checked_paths(repo, capsys):
+    repo.commit("chore: base", {"a.log": "", "b.log": "", "c.log": ""})
+    assert main(["baseline", str(repo.root)]) == 0
+    repo.write(
+        "pyhyi.toml", 'exclude = ["a.log"]\n[per-path-ignores]\n"b.log" = ["root-clutter"]\n'
+    )
+    repo.git("rm", "c.log")
+    capsys.readouterr()
+    assert main(["check", str(repo.root)]) == 0
+    assert "1 baseline entry no longer occurs" in capsys.readouterr().out
+    assert main(["baseline", str(repo.root), "--prune"]) == 0
+    entries = json.loads((repo.root / ".pyhyi-baseline.json").read_bytes())["findings"]
+    assert [entry["path"] for entry in entries] == ["a.log", "b.log"]

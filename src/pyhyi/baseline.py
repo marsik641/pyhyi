@@ -9,6 +9,9 @@ moving code around inside a file does not invalidate them.
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import tempfile
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable
 from pathlib import Path
@@ -31,18 +34,34 @@ def load(path: Path) -> Counter[Fingerprint] | None:
     if not path.is_file():
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise PyhyiError(f"cannot read baseline {path.name}: {exc}") from exc
+    return _parse(path, raw)
+
+
+def _parse(path: Path, raw: bytes) -> Counter[Fingerprint]:
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except ValueError as exc:
         raise PyhyiError(f"cannot read baseline {path.name}: {exc}") from exc
     if not isinstance(data, dict) or data.get("version") != VERSION:
         raise PyhyiError(f"{path.name}: unsupported baseline format (expected version {VERSION})")
     counter: Counter[Fingerprint] = Counter()
-    for entry in data.get("findings", []):
+    entries = data.get("findings", [])
+    if not isinstance(entries, list):
+        raise PyhyiError(f"{path.name}: expected a list of findings")
+    for entry in entries:
         try:
-            fp = (str(entry["rule"]), entry["path"], str(entry["key"]))
-            count = int(entry.get("count", 1))
-            if count < 1:
-                raise ValueError("count must be positive")
+            rule, file, key = entry["rule"], entry["path"], entry["key"]
+            if not isinstance(rule, str) or not isinstance(key, str):
+                raise ValueError("invalid rule or key")
+            if file is not None and not isinstance(file, str):
+                raise ValueError("invalid path")
+            fp = (rule, file, key)
+            count = entry.get("count", 1)
+            if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+                raise ValueError("count must be a positive integer")
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             raise PyhyiError(f"{path.name}: malformed entry {entry!r}") from exc
         counter[fp] += count
@@ -50,7 +69,10 @@ def load(path: Path) -> Counter[Fingerprint] | None:
 
 
 def dump(path: Path, findings: Iterable[Finding]) -> None:
-    counter = Counter(fingerprint(f) for f in findings)
+    _write(path, Counter(fingerprint(f) for f in findings))
+
+
+def _write(path: Path, counter: Counter[Fingerprint]) -> None:
     entries = [
         {"rule": rule, "path": file, "key": key, "count": count}
         for (rule, file, key), count in sorted(
@@ -91,3 +113,38 @@ def apply(
         if rule in active_rules and not (file is not None and ignored and ignored(rule, file))
     )
     return new, baselined, stale
+
+
+def prune(
+    path: Path,
+    findings: Iterable[Finding],
+    completed: Collection[str],
+    *,
+    ignored: Callable[[str, str], bool] | None = None,
+) -> int:
+    """Remove only proven surplus counts. Leave the file intact on failure."""
+    if not path.is_file() or path.is_symlink():
+        raise PyhyiError(f"expected a regular baseline file: {path.name}")
+    original = path.read_bytes()
+    known = _parse(path, original)
+    current = Counter(fingerprint(f) for f in findings)
+    kept: Counter[Fingerprint] = Counter()
+    for fp, count in known.items():
+        rule, file, _ = fp
+        checked = rule in completed and not (file is not None and ignored and ignored(rule, file))
+        remaining = min(count, current[fp]) if checked else count
+        if remaining:
+            kept[fp] = remaining
+    removed = known.total() - kept.total()
+    if removed:
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+            scratch = Path(temp.name)
+        try:
+            _write(scratch, kept)
+            shutil.copymode(path, scratch)
+            if path.is_symlink() or path.read_bytes() != original:
+                raise PyhyiError(f"baseline changed during cleanup: {path.name}")
+            os.replace(scratch, path)
+        finally:
+            scratch.unlink(missing_ok=True)
+    return removed

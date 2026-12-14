@@ -16,6 +16,7 @@ from pathlib import Path
 
 from pyhyi import __version__, baseline, engine, git, hooks, report
 from pyhyi.config import Config, load_config
+from pyhyi.context import Context
 from pyhyi.errors import PyhyiError
 from pyhyi.registry import load_rules
 
@@ -62,6 +63,9 @@ def build_parser() -> argparse.ArgumentParser:
         "baseline", help="record current issues so that only new ones fail the check"
     )
     _add_path(base)
+    base.add_argument(
+        "--prune", action="store_true", help="remove resolved entries without accepting new issues"
+    )
 
     fix = sub.add_parser("fix", help="repair unambiguous Markdown links")
     _add_path(fix)
@@ -122,6 +126,17 @@ def cmd_baseline(args: argparse.Namespace) -> int:
         _print_errors(result)
         print("pyhyi: baseline not written because some rules crashed", file=sys.stderr)
         return EXIT_ERROR
+    if args.prune:
+        for line in report.limitations(result):
+            print(line)
+        count = baseline.prune(
+            root / config.baseline,
+            result.findings,
+            result.completed,
+            ignored=engine.path_filter(Context(root, config)),
+        )
+        print(f"Removed {count} baseline occurrence(s) from {config.baseline}.")
+        return EXIT_OK
     baseline.dump(root / config.baseline, result.findings)
     issues = "1 issue" if len(result.findings) == 1 else f"{len(result.findings)} issues"
     print(f"Recorded {issues} in {config.baseline}.")
