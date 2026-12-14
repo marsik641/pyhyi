@@ -177,3 +177,35 @@ def test_cleanup_hint_never_accepts_new_issues(repo, capsys):
         assert "`pyhyi baseline`" not in report
     assert main(["baseline", str(repo.root)]) == 0
     assert main(["check", str(repo.root)]) == 0
+
+
+def test_json_fingerprint_survives_line_moves_and_counts_duplicates(repo, capsys):
+    repo.commit("docs: links", {"README.md": "[link](missing)\n"})
+    args = ["check", str(repo.root), "--select", "broken-doc-link", "--format", "json"]
+    assert main(args) == 1
+    first = json.loads(capsys.readouterr().out)
+    fp = first["findings"][0]["fingerprint"]
+    assert fp == "sha256:938d1e56bc226af38dee14082470903e1b81650bff7db4d9baa481c64d160bea"
+    repo.write("README.md", "\n[link](missing)\n[again](missing)\n[new](other)\n")
+    assert main(args) == 1
+    current = json.loads(capsys.readouterr().out)
+    a, b, c = current["findings"]
+    assert a["fingerprint"] == b["fingerprint"] == fp
+    assert c["fingerprint"] != fp
+
+
+def test_history_limitations_in_json_and_text(repo, tmp_path, capsys):
+    repo.commit("chore: base")
+    repo.commit("invalid")
+    shallow = tmp_path / "shallow"
+    repo.git("clone", "--quiet", "--depth", "1", repo.root.as_uri(), str(shallow))
+    args = ["check", str(shallow), "--select", "commit-convention,root-clutter,agent-report"]
+    assert main([*args, "--format", "json"]) == 1
+    data = json.loads(capsys.readouterr().out)
+    assert data["summary"]["rules"] == ["agent-report", "commit-convention", "root-clutter"]
+    assert data["summary"]["skipped"] == {"agent-report": "shallow clone"}
+    assert data["summary"]["partial"] == {"commit-convention": "shallow clone"}
+    assert main(args) == 1
+    text = capsys.readouterr().out
+    assert "agent-report: skipped (shallow clone)" in text
+    assert "commit-convention: partial (shallow clone)" in text

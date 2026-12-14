@@ -29,6 +29,14 @@ def summary(result: Result) -> str:
     return f"{head} ({', '.join(extras)})" if extras else head
 
 
+def limitations(result: Result) -> list[str]:
+    return [
+        f"{rule}: {state} ({reason})"
+        for state, rules in (("skipped", result.skipped), ("partial", result.partial))
+        for rule, reason in rules.items()
+    ]
+
+
 def render_text(result: Result) -> str:
     lines = []
     for f in result.findings:
@@ -38,6 +46,7 @@ def render_text(result: Result) -> str:
         lines.append(f"{location}: {f.rule}: {f.message}")
         if f.hint:
             lines.append(f"    hint: {f.hint}")
+    lines.extend(limitations(result))
     lines.append(summary(result))
     if result.stale_baseline:
         n = result.stale_baseline

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable
 from pathlib import Path
 
 from pyhyi.errors import PyhyiError
@@ -67,6 +67,8 @@ def apply(
     findings: Iterable[Finding],
     known: Counter[Fingerprint],
     active_rules: Collection[str],
+    *,
+    ignored: Callable[[str, str], bool] | None = None,
 ) -> tuple[list[Finding], list[Finding], int]:
     """Split findings into (new, baselined) and count stale baseline entries.
 
@@ -83,5 +85,9 @@ def apply(
             baselined.append(finding)
         else:
             new.append(finding)
-    stale = sum(count for (rule, _, _), count in remaining.items() if rule in active_rules)
+    stale = sum(
+        count
+        for (rule, file, _), count in remaining.items()
+        if rule in active_rules and not (file is not None and ignored and ignored(rule, file))
+    )
     return new, baselined, stale

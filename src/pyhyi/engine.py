@@ -7,8 +7,10 @@ suppressed and baselined ones are counted in the summary.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import traceback
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -32,6 +34,12 @@ class RuleError:
     traceback: str
 
 
+def _fingerprint_id(finding: Finding) -> str:
+    """Stable JSON identifier for one baseline key, including all its occurrences."""
+    data = json.dumps(baseline.fingerprint(finding), ensure_ascii=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(data.encode("ascii")).hexdigest()
+
+
 @dataclass
 class Result:
     findings: list[Finding] = field(default_factory=list)
@@ -40,7 +48,13 @@ class Result:
     stale_baseline: int = 0
     errors: list[RuleError] = field(default_factory=list)
     rules: tuple[str, ...] = ()
-    _completed: set[str] = field(default_factory=set)
+    skipped: dict[str, str] = field(default_factory=dict)
+    partial: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def completed(self) -> set[str]:
+        failed = {error.rule for error in self.errors}
+        return set(self.rules) - self.skipped.keys() - self.partial.keys() - failed
 
     @property
     def blocking(self) -> bool:
@@ -48,7 +62,7 @@ class Result:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "findings": [f.to_dict() for f in self.findings],
+            "findings": [{**f.to_dict(), "fingerprint": _fingerprint_id(f)} for f in self.findings],
             "summary": {
                 "issues": sum(f.severity != Severity.ADVICE for f in self.findings),
                 "advice": sum(f.severity == Severity.ADVICE for f in self.findings),
@@ -56,6 +70,8 @@ class Result:
                 "baselined": len(self.baselined),
                 "stale_baseline": self.stale_baseline,
                 "rules": list(self.rules),
+                "skipped": self.skipped,
+                "partial": self.partial,
             },
             "errors": [{"rule": e.rule, "traceback": e.traceback} for e in self.errors],
         }
@@ -98,6 +114,19 @@ def select_rules(
     return [registry[rule_id] for rule_id in sorted(set(ids)) if rule_id not in skip]
 
 
+def path_filter(ctx: Context) -> Callable[[str, str], bool]:
+    per_path = [
+        (PathMatcher([pattern]), set(ids)) for pattern, ids in ctx.config.per_path_ignores.items()
+    ]
+
+    def ignored(rule: str, path: str) -> bool:
+        return ctx.is_excluded(path) or any(
+            rule in ids and matcher.match(path) for matcher, ids in per_path
+        )
+
+    return ignored
+
+
 def run(
     root: Path,
     config: Config,
@@ -110,9 +139,7 @@ def run(
     validate_config(config, registry)
     rules = select_rules(registry, config, select=select, ignore=ignore)
     ctx = Context(root, config, known_rules=frozenset(registry))
-    per_path = [
-        (PathMatcher([pattern]), set(ids)) for pattern, ids in config.per_path_ignores.items()
-    ]
+    ignored = path_filter(ctx)
     result = Result(rules=tuple(cls.id for cls in rules))
 
     for cls in rules:
@@ -120,10 +147,14 @@ def run(
         try:
             limit = ctx._history_limit if rule._history != "none" else None
             if limit and rule._history == "required":
+                result.skipped[cls.id] = limit
                 continue
             produced = list(rule.check(ctx))
-            if not limit:
-                result._completed.add(cls.id)
+            if limit:
+                if limit == "no commits":
+                    result.skipped[cls.id] = limit
+                else:
+                    result.partial[cls.id] = limit
         except ComparisonBaseError:
             raise
         except Exception:
@@ -131,9 +162,7 @@ def run(
             continue
         for finding in produced:
             if finding.path is not None:
-                if ctx.is_excluded(finding.path):
-                    continue
-                if any(finding.rule in ids and m.match(finding.path) for m, ids in per_path):
+                if ignored(finding.rule, finding.path):
                     continue
                 if _suppressed(ctx, finding):
                     result.suppressed.append(finding)
@@ -145,7 +174,7 @@ def run(
         known = baseline.load(root / config.baseline)
         if known is not None:
             result.findings, result.baselined, result.stale_baseline = baseline.apply(
-                result.findings, known, result._completed
+                result.findings, known, result.completed, ignored=ignored
             )
     return result
 
